@@ -1,0 +1,7 @@
+{# Band totals for the current filter. `oob` marks it for an out-of-band swap
+   so the counts follow along when only the rows are re-fetched. #}
+<div class="chip-row" id="capacity-chips" {% if oob %}hx-swap-oob="true"{% endif %}>
+  <span class="chip green"><span class="dot"></span>{{ counts.green }} available</span>
+  <span class="chip amber"><span class="dot"></span>{{ counts.amber }} busy</span>
+  <span class="chip red"><span class="dot"></span>{{ counts.red }} overloaded</span>
+</div>

@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Open tickets · Bandwidth{% endblock %}
+{% block content %}
+
+<section class="page-header">
+  <div>
+    <h1>Open tickets</h1>
+    <p class="sub">{{ total_open }} open across every synced project. Filter by the work type they were classified into.</p>
+  </div>
+  <div>
+    <span class="eyebrow">Matching</span>
+    <div class="headline-figure" id="match-count">{{ matched }}</div>
+  </div>
+</section>
+
+{% with oob = false %}{% include "partials/ticket_chips.html" %}{% endwith %}
+
+{# Filters re-request this same URL; the server returns just the results for
+   HTMX, so typing never reloads the page. #}
+<form class="toolbar"
+      method="get"
+      action="/dashboard/tickets"
+      hx-get="/dashboard/tickets"
+      hx-target="#ticket-results"
+      hx-swap="innerHTML"
+      hx-indicator="#ticket-results"
+      hx-trigger="change, keyup changed delay:200ms from:input[name='q'], search from:input[name='q'], submit">
+  <input type="hidden" name="work_type" value="{{ filters.work_type }}" />
+  <select name="team">
+    <option value="">All teams</option>
+    {% for key, meta in teams.items() %}
+    <option value="{{ key }}" {% if filters.team == key %}selected{% endif %}>{{ meta.label or key }}</option>
+    {% endfor %}
+  </select>
+  <select name="project">
+    <option value="">All projects</option>
+    {% for p in projects %}
+    <option value="{{ p }}" {% if filters.project == p %}selected{% endif %}>{{ p }}</option>
+    {% endfor %}
+  </select>
+  <select name="assignee">
+    <option value="">All people</option>
+    {% for person in people %}
+    <option value="{{ person.key }}" {% if filters.assignee == person.key %}selected{% endif %}>
+      {{ person.label }} ({{ person.count }})
+    </option>
+    {% endfor %}
+  </select>
+  <select name="state">
+    <option value="all" {% if filters.state == 'all' %}selected{% endif %}>All open</option>
+    <option value="counted" {% if filters.state == 'counted' %}selected{% endif %}>Counted in load</option>
+    <option value="excluded" {% if filters.state == 'excluded' %}selected{% endif %}>Excluded</option>
+    <option value="stuck" {% if filters.state == 'stuck' %}selected{% endif %}>Stuck</option>
+  </select>
+  <input type="search" name="q" placeholder="Search key or summary…" value="{{ filters.q }}" autocomplete="off" />
+  <span class="spacer"></span>
+  <a class="btn ghost small" href="/dashboard/tickets">Reset</a>
+</form>
+
+<div id="ticket-results">
+  {% include "partials/ticket_table.html" %}
+</div>
+
+{% endblock %}

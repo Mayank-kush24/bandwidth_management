@@ -1,0 +1,5 @@
+{# HTMX response for the capacity filters: the table replaces the target, band
+   totals are swapped in place up in the header. The whole table is returned
+   rather than bare rows, so the fragment parses outside a table context. #}
+{% include "partials/capacity_chips.html" %}
+{% include "partials/capacity_table.html" %}

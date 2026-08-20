@@ -1,0 +1,56 @@
+<section class="panel flush">
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Key</th>
+          <th>Summary</th>
+          <th>Work type</th>
+          <th>Project</th>
+          <th>Assignee</th>
+          <th>Status</th>
+          <th>Days</th>
+          <th>Weight</th>
+          <th>Updated</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for t in tickets %}
+        <tr class="{{ 'is-stuck' if t.weight_detail.stuck }}">
+          <td><code>{{ t.issue_key }}</code></td>
+          <td class="summary" title="{{ t.summary }}">{{ t.summary or '—' }}</td>
+          <td>
+            <span class="tag-dot"><i style="background: {{ work_type_color(t.work_type) }}"></i>{{ t.work_type_label }}</span>
+          </td>
+          <td class="muted">{{ t.project_key or '—' }}</td>
+          <td>
+            {% if t.assignee_account_id %}
+            <a href="/dashboard/person/{{ t.assignee_account_id }}">{{ t.assignee_name or t.assignee_account_id }}</a>
+            {% else %}<span class="muted">Unassigned</span>{% endif %}
+          </td>
+          <td>
+            <span class="pill">{{ t.status_name or '—' }}</span>
+          </td>
+          <td class="num">
+            {{ t.weight_detail.days_in_status | round(0) | int }}
+            {% if t.weight_detail.stuck %}<span class="pill amber" style="margin-left:.3rem">stuck</span>{% endif %}
+          </td>
+          <td class="num">
+            {% if t.weight_detail.excluded %}
+            <span class="pill" title="{{ exclude_reason_label(t.weight_detail.exclude_reason or 'other') }}">excluded</span>
+            {% else %}{{ '%.2f'|format(t.weight_detail.weight) }}{% endif %}
+          </td>
+          <td class="muted" style="white-space:nowrap">{{ relative_time(t.updated_at) }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="9" class="empty">No open tickets match these filters.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if matched > shown %}
+  <p class="muted" style="padding:0.85rem 1.25rem;font-size:0.83rem">
+    Showing the {{ shown }} most recently updated of {{ matched }} matches. Narrow the filters to see the rest.
+  </p>
+  {% endif %}
+</section>

@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Needs triage · Bandwidth{% endblock %}
+{% block content %}
+
+<section class="page-header">
+  <div>
+    <h1>Needs triage</h1>
+    <p class="sub">{{ total }} open tickets sit outside the load maths — dormant projects, milestones and unassigned work.</p>
+  </div>
+  <div class="chip-row">
+    {% for key, tickets in groups.items() if tickets %}
+    <span class="chip">{{ exclude_reason_label(key) }} <span class="mono">{{ tickets | length }}</span></span>
+    {% endfor %}
+  </div>
+</section>
+
+{% for key, tickets in groups.items() if tickets %}
+<section class="panel flush">
+  <div class="panel-head">
+    <div>
+      <h2>{{ exclude_reason_label(key) }}</h2>
+      <p class="hint">{{ tickets | length }} tickets</p>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Key</th><th>Summary</th><th>Work type</th><th>Project</th><th>Status</th><th>Assignee</th><th>Days</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for t in tickets[:100] %}
+        <tr>
+          <td><code>{{ t.issue_key }}</code></td>
+          <td class="summary" title="{{ t.summary }}">{{ t.summary or '—' }}</td>
+          <td><span class="tag-dot"><i style="background: {{ work_type_color(t.work_type) }}"></i>{{ t.work_type_label }}</span></td>
+          <td class="muted">{{ t.project_key or '—' }}</td>
+          <td><span class="pill">{{ t.status_name or '—' }}</span></td>
+          <td>{{ names.get(t.assignee_account_id) or 'Unassigned' }}</td>
+          <td class="num">{{ t.weight_detail.days_in_status | round(0) | int }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="empty">Nothing here.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if tickets | length > 100 %}
+  <p class="muted" style="padding:0.85rem 1.25rem;font-size:0.83rem">Showing the first 100 of {{ tickets | length }}.</p>
+  {% endif %}
+</section>
+{% endfor %}
+
+{% endblock %}

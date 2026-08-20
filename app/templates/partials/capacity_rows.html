@@ -1,0 +1,50 @@
+{% for p in people %}
+{% set top = top_work_type(p.work_type_mix) %}
+<tr>
+  <td>
+    <span class="who">
+      <span class="avatar band-{{ p.band }}">{{ initials(p.display_name) }}</span>
+      <span>
+        <span class="n">{{ p.display_name or p.account_id }}</span>
+        {% if p.provisional %}<span class="pill" style="margin-left:.4rem">provisional</span>{% endif %}
+      </span>
+    </span>
+  </td>
+  <td>
+    <span class="stack">
+      <span class="a">{{ p.team_label or 'No team' }}</span>
+      <span class="b">
+        {% if top %}
+        <span class="tag-dot"><i style="background: {{ work_type_color(top) }}"></i>{{ work_type_label(top) }}</span>
+        {% else %}—{% endif %}
+      </span>
+    </span>
+  </td>
+  <td>
+    <span class="load-cell band-{{ p.band }}">
+      <span class="v">{{ '%.0f'|format(p.bandwidth_pct) }}%</span>
+      <span class="bar"><i style="width: {{ [p.bandwidth_pct, 100] | min }}%"></i></span>
+    </span>
+    <span class="load-note">{{ '%.1f'|format(p.current_load) }} / {{ '%.1f'|format(p.baseline) }} pts</span>
+  </td>
+  <td><span class="pill {{ p.band }}">{{ band_word(p.band) }}</span></td>
+  <td class="num">{{ p.ticket_count }}</td>
+  <td class="num">{{ p.stuck_count or '—' }}</td>
+  <td class="spark-cell">
+    {% if p.sparkline and p.sparkline | length > 1 %}
+    <canvas class="spark"
+            data-points='{{ p.sparkline | tojson }}'
+            data-band="{{ p.band }}"
+            width="118"
+            height="30"></canvas>
+    {% else %}
+    <span class="muted" style="font-size:.78rem">not enough history</span>
+    {% endif %}
+  </td>
+  <td style="text-align:right">
+    <a class="btn {{ '' if p.band == 'red' else 'ghost' }} small" href="/dashboard/person/{{ p.account_id }}">Details</a>
+  </td>
+</tr>
+{% else %}
+<tr><td colspan="8" class="empty">No people match these filters.</td></tr>
+{% endfor %}

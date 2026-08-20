@@ -1,0 +1,263 @@
+{
+  "id": "10023",
+  "self": "https://example.atlassian.net/rest/api/2/10023",
+  "key": "BW-14",
+  "fields": {
+    "statuscategorychangedate": "2026-06-01T15:20:00.000+0530",
+    "issuetype": {
+      "id": "10002",
+      "name": "Task",
+      "subtask": false
+    },
+    "timespent": 7200,
+    "project": {
+      "id": "10001",
+      "key": "BW",
+      "name": "Bandwidth Management",
+      "projectTypeKey": "software",
+      "simplified": false,
+      "avatarUrls": {
+        "48x48": "https://avatar.example.net/project/48"
+      }
+    },
+    "fixVersions": [
+      {
+        "id": "10100",
+        "name": "v1.2",
+        "released": false
+      }
+    ],
+    "customfield_10020": [
+      {
+        "id": 42,
+        "name": "Sprint 7",
+        "state": "active",
+        "boardId": 3,
+        "goal": "Ship the ingest service",
+        "startDate": "2026-05-25T09:00:00.000Z",
+        "endDate": "2026-06-08T09:00:00.000Z"
+      }
+    ],
+    "customfield_10016": 5.0,
+    "customfield_10014": "BW-2",
+    "resolution": null,
+    "timeoriginalestimate": 14400,
+    "description": {
+      "type": "doc",
+      "version": 1,
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "text": "Throttle uploads above "
+            },
+            {
+              "type": "text",
+              "text": "80%",
+              "marks": [
+                {
+                  "type": "strong"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "text": " link utilisation."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "text": "Owner: "
+            },
+            {
+              "type": "mention",
+              "attrs": {
+                "id": "557058:bbb",
+                "text": "@Arjun Rao"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "summary": "Add adaptive throttling for upload bandwidth",
+    "duedate": "2026-06-15",
+    "priority": {
+      "id": "3",
+      "name": "Medium"
+    },
+    "labels": [
+      "networking",
+      "backend"
+    ],
+    "environment": null,
+    "timeestimate": 7200,
+    "versions": [],
+    "components": [
+      {
+        "id": "10200",
+        "name": "ingest"
+      }
+    ],
+    "reporter": {
+      "accountId": "557058:aaa",
+      "displayName": "Priya Sharma",
+      "emailAddress": "priya@example.com",
+      "active": true
+    },
+    "assignee": {
+      "accountId": "557058:bbb",
+      "displayName": "Arjun Rao",
+      "emailAddress": "arjun@example.com",
+      "active": true
+    },
+    "creator": {
+      "accountId": "557058:aaa",
+      "displayName": "Priya Sharma",
+      "active": true
+    },
+    "status": {
+      "id": "3",
+      "name": "In Progress",
+      "statusCategory": {
+        "id": 4,
+        "key": "indeterminate",
+        "name": "In Progress"
+      }
+    },
+    "created": "2026-05-28T11:05:00.000+0530",
+    "updated": "2026-06-01T15:20:00.000+0530",
+    "resolutiondate": null,
+    "votes": {
+      "votes": 2
+    },
+    "watches": {
+      "watchCount": 4
+    },
+    "parent": {
+      "id": "10002",
+      "key": "BW-2",
+      "fields": {
+        "summary": "Bandwidth epic",
+        "issuetype": {
+          "name": "Epic",
+          "subtask": false
+        }
+      }
+    },
+    "issuelinks": [
+      {
+        "id": "10500",
+        "type": {
+          "id": "10003",
+          "name": "Blocks",
+          "inward": "is blocked by",
+          "outward": "blocks"
+        },
+        "outwardIssue": {
+          "id": "10030",
+          "key": "BW-21"
+        }
+      }
+    ],
+    "attachment": [
+      {
+        "id": "10600",
+        "filename": "traffic-graph.png",
+        "mimeType": "image/png",
+        "size": 24567,
+        "created": "2026-05-30T10:00:00.000+0530",
+        "content": "https://example.atlassian.net/secure/attachment/10600/traffic-graph.png",
+        "author": {
+          "accountId": "557058:bbb",
+          "displayName": "Arjun Rao"
+        }
+      }
+    ],
+    "worklog": {
+      "worklogs": [
+        {
+          "id": "10700",
+          "timeSpentSeconds": 7200,
+          "started": "2026-06-01T09:00:00.000+0530",
+          "created": "2026-06-01T11:00:00.000+0530",
+          "updated": "2026-06-01T11:00:00.000+0530",
+          "comment": "Initial throttling prototype",
+          "author": {
+            "accountId": "557058:bbb",
+            "displayName": "Arjun Rao"
+          }
+        }
+      ],
+      "maxResults": 1,
+      "total": 1,
+      "startAt": 0
+    },
+    "comment": {
+      "comments": [
+        {
+          "id": "10800",
+          "created": "2026-05-31T18:30:00.000+0530",
+          "updated": "2026-05-31T18:30:00.000+0530",
+          "body": "Pushed the first draft, please review.",
+          "author": {
+            "accountId": "557058:bbb",
+            "displayName": "Arjun Rao"
+          }
+        }
+      ],
+      "maxResults": 1,
+      "total": 1,
+      "startAt": 0
+    }
+  },
+  "changelog": {
+    "startAt": 0,
+    "maxResults": 1,
+    "total": 1,
+    "histories": [
+      {
+        "id": "10101",
+        "author": {
+          "self": "https://example.atlassian.net/rest/api/2/user?accountId=557058:aaa",
+          "accountId": "557058:aaa",
+          "emailAddress": "priya@example.com",
+          "avatarUrls": {
+            "48x48": "https://avatar.example.net/48"
+          },
+          "displayName": "Priya Sharma",
+          "active": true,
+          "timeZone": "Asia/Kolkata",
+          "accountType": "atlassian"
+        },
+        "created": "2026-06-01T15:20:00.000+0530",
+        "items": [
+          {
+            "field": "status",
+            "fieldtype": "jira",
+            "fieldId": "status",
+            "from": "10000",
+            "fromString": "To Do",
+            "to": "3",
+            "toString": "In Progress"
+          },
+          {
+            "field": "assignee",
+            "fieldtype": "jira",
+            "fieldId": "assignee",
+            "from": null,
+            "fromString": null,
+            "to": "557058:bbb",
+            "toString": "Arjun Rao"
+          }
+        ]
+      }
+    ]
+  }
+}

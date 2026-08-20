@@ -1,0 +1,54 @@
+<div class="people-list">
+  {% if not people %}
+  <div class="empty-state">No people with counted open load. Seed employees and run classification / snapshots.</div>
+  {% endif %}
+  {% for p in people %}
+  {% set band_word = {'green': 'room', 'amber': 'near', 'red': 'over'}.get(p.band, p.band) %}
+  <a class="person-row band-{{ p.band }}" href="/dashboard/person/{{ p.account_id }}">
+    <div class="rail" aria-hidden="true"></div>
+    <div class="person-main">
+      <div class="person-identity">
+        <div class="name">{{ p.display_name or p.account_id }}</div>
+        <div class="team">{{ p.team_label or p.team_key or "Unassigned team" }}</div>
+        {% if p.provisional %}<span class="provisional">provisional</span>{% endif %}
+      </div>
+
+      <div class="pct-badge">
+        <span class="num">{{ '%.0f'|format(p.bandwidth_pct) }}%</span>
+        <span class="band-label">{{ band_word }}</span>
+      </div>
+
+      <div class="person-metrics">
+        <div class="metric">
+          <span class="label">Load</span>
+          <span class="val">{{ '%.1f'|format(p.current_load) }}</span>
+        </div>
+        <div class="metric">
+          <span class="label">Baseline</span>
+          <span class="val">{{ '%.1f'|format(p.baseline) }}</span>
+        </div>
+        <div class="metric">
+          <span class="label">Tickets</span>
+          <span class="val">{{ p.ticket_count }}</span>
+        </div>
+        <div class="metric">
+          <span class="label">Stuck</span>
+          <span class="val">{{ p.stuck_count }}</span>
+        </div>
+      </div>
+
+      <div class="person-spark">
+        {% if p.sparkline and p.sparkline|length > 1 %}
+        <canvas class="spark"
+                id="spark-{{ loop.index }}-{{ p.account_id[:8] }}"
+                data-points='{{ p.sparkline | tojson }}'
+                data-band="{{ p.band }}"
+                width="160"
+                height="36"></canvas>
+        {% endif %}
+      </div>
+    </div>
+  </a>
+  {% endfor %}
+</div>
+<script src="/static/js/sparklines.js"></script>

@@ -1,0 +1,89 @@
+{
+  "version": 1,
+  "source": "Employees - Sheet1 (1).csv",
+  "headcount": 49,
+  "roleTiers": [
+    { "id": "founder", "label": "Founder", "description": "Founder or co-founder." },
+    { "id": "executive", "label": "Executive", "description": "C-level, owns multiple departments." },
+    { "id": "lead", "label": "Lead", "description": "Leads or directs a function or sub-team." },
+    { "id": "senior", "label": "Senior", "description": "Senior individual contributor, no direct reports." },
+    { "id": "ic", "label": "Individual contributor", "description": "Standard individual contributor." },
+    { "id": "associate", "label": "Associate", "description": "Junior or associate-level individual contributor." }
+  ],
+  "departments": [
+    { "id": "business_development", "name": "Business Development", "headcount": 8 },
+    { "id": "operations", "name": "Operations", "headcount": 2 },
+    { "id": "product", "name": "Product", "headcount": 9 },
+    { "id": "project_marketing", "name": "Project Marketing", "headcount": 8 },
+    { "id": "program_management", "name": "Program Management", "headcount": 7 },
+    { "id": "outreach_partnerships", "name": "Outreach & Partnerships", "headcount": 5 },
+    { "id": "sme", "name": "SME", "headcount": 3 },
+    { "id": "support", "name": "Support", "headcount": 2 },
+    { "id": "it_infosec", "name": "IT & Infosec", "headcount": 2 },
+    { "id": "admin", "name": "Admin", "headcount": 1 },
+    { "id": "hr", "name": "HR", "headcount": 1 },
+    { "id": "accounts", "name": "Accounts", "headcount": 1 }
+  ],
+  "employees": [
+    { "employeeId": "H2S01Z", "name": "Samkit Sharma", "designation": "Founder and CEO", "department": "business_development", "tier": "founder" },
+    { "employeeId": "H2S02Z", "name": "Shivam Mishra", "designation": "Co-founder", "department": "business_development", "tier": "founder" },
+    { "employeeId": "H2S010026", "name": "Aviraj Singh", "designation": "Sales Lead", "department": "business_development", "tier": "lead" },
+    { "employeeId": "H2S010091", "name": "Madhavan Ramaswami", "designation": "Sales Director", "department": "business_development", "tier": "lead" },
+    { "employeeId": "H2S010065", "name": "Snehil Saxena", "designation": "Sales", "department": "business_development", "tier": "ic" },
+    { "employeeId": "H2S010088", "name": "Kapil Singh Shekhawat", "designation": "Sales", "department": "business_development", "tier": "ic" },
+    { "employeeId": "H2S010092", "name": "Priyanka Choudhary", "designation": "Sales", "department": "business_development", "tier": "ic" },
+    { "employeeId": "H2S010093", "name": "Karishma Dudeja", "designation": "Sales", "department": "business_development", "tier": "ic" },
+
+    { "employeeId": "H2S01A", "name": "Kaushik Roy", "designation": "COO / CTO", "department": "operations", "tier": "executive" },
+    { "employeeId": "H2S010084", "name": "Piyush Raj", "designation": "Founder's Office", "department": "operations", "tier": "senior" },
+
+    { "employeeId": "H2S010094", "name": "Anurag Dubey", "designation": "Product Lead", "department": "product", "tier": "lead" },
+    { "employeeId": "H2S010032", "name": "Atul Bhardwaj", "designation": "Backend Lead", "department": "product", "tier": "lead" },
+    { "employeeId": "H2S010038", "name": "Hiten Soni", "designation": "Frontend Lead", "department": "product", "tier": "lead" },
+    { "employeeId": "H2S010041", "name": "Abhinav Salar", "designation": "Frontend Engineer", "department": "product", "tier": "ic" },
+    { "employeeId": "H2S010077", "name": "Aryan Srivastava", "designation": "Frontend Developer", "department": "product", "tier": "ic" },
+    { "employeeId": "H2S010059", "name": "Somen Ghosh", "designation": "Backend Engineer", "department": "product", "tier": "ic" },
+    { "employeeId": "H2S010044", "name": "Amar Mishra", "designation": "Tester", "department": "product", "tier": "ic" },
+    { "employeeId": "H2S010050", "name": "Sudhanshu Kaptiyal", "designation": "Designer (UI/UX)", "department": "product", "tier": "ic" },
+    { "employeeId": "H2S010079", "name": "Maushami Singh", "designation": "Product Associate", "department": "product", "tier": "associate" },
+
+    { "employeeId": "H2S010021", "name": "Shweta Singh", "designation": "Marketing Lead", "department": "project_marketing", "tier": "lead" },
+    { "employeeId": "H2S010006", "name": "Shivraj Singh", "designation": "Designer", "department": "project_marketing", "tier": "ic" },
+    { "employeeId": "H2S010034", "name": "Harsh Vaid", "designation": "Designer", "department": "project_marketing", "tier": "ic" },
+    { "employeeId": "H2S010063", "name": "Nishant Malhotra", "designation": "Content Writer", "department": "project_marketing", "tier": "ic" },
+    { "employeeId": "H2S010071", "name": "Manit Ahuja", "designation": "Marketing Executive", "department": "project_marketing", "tier": "ic" },
+    { "employeeId": "H2S010086", "name": "Simran Thainua", "designation": "Social Media Manager", "department": "project_marketing", "tier": "ic" },
+    { "employeeId": "H2S010095", "name": "Amisha Mathur", "designation": "Marketing", "department": "project_marketing", "tier": "ic" },
+    { "employeeId": "H2S010096", "name": "Ashima Nagpal", "designation": "Marketing", "department": "project_marketing", "tier": "ic" },
+
+    { "employeeId": "H2S010028", "name": "Shakti Singh", "designation": "Senior Program Manager", "department": "program_management", "tier": "senior" },
+    { "employeeId": "H2S010070", "name": "Jitesh Koul", "designation": "Program Manager", "department": "program_management", "tier": "ic" },
+    { "employeeId": "H2S010055", "name": "Priya Chandak", "designation": "Community Manager", "department": "program_management", "tier": "ic" },
+    { "employeeId": "H2S010036", "name": "Ganesh K", "designation": "Associate Program Manager", "department": "program_management", "tier": "associate" },
+    { "employeeId": "H2S010085", "name": "Kushagra Tandon", "designation": "Associate Program Manager", "department": "program_management", "tier": "associate" },
+    { "employeeId": "H2S010090", "name": "Oj Gupta", "designation": "Associate Program Manager", "department": "program_management", "tier": "associate" },
+    { "employeeId": "H2S010060", "name": "Shaivi Oberai", "designation": "Associate Program Manager", "department": "program_management", "tier": "associate" },
+
+    { "employeeId": "H2S010027", "name": "Shreyansh Rai", "designation": "Outreach Executive", "department": "outreach_partnerships", "tier": "ic" },
+    { "employeeId": "H2S010040", "name": "Aditya Misra", "designation": "Outreach Executive", "department": "outreach_partnerships", "tier": "ic" },
+    { "employeeId": "H2S010082", "name": "Monihar Biswas", "designation": "Outreach Executive", "department": "outreach_partnerships", "tier": "ic" },
+    { "employeeId": "H2S010087", "name": "Shivani Chauhan", "designation": "Outreach Executive", "department": "outreach_partnerships", "tier": "ic" },
+    { "employeeId": "H2S010089", "name": "Naman Upadhyaya", "designation": "Outreach Executive", "department": "outreach_partnerships", "tier": "ic" },
+
+    { "employeeId": "H2S010037", "name": "Rohan Mujoo", "designation": "SME Lead", "department": "sme", "tier": "lead" },
+    { "employeeId": "H2S010078", "name": "V Sreenivas", "designation": "SME", "department": "sme", "tier": "ic" },
+    { "employeeId": "H2S010097", "name": "Ayush Rana", "designation": "SME", "department": "sme", "tier": "ic" },
+
+    { "employeeId": "H2S010023", "name": "Simarjit Munkherjee", "designation": "Support Lead", "department": "support", "tier": "lead" },
+    { "employeeId": "H2S010098", "name": "Aman Arya", "designation": "Support Executive", "department": "support", "tier": "ic" },
+
+    { "employeeId": "H2S010002", "name": "Pratik Verma", "designation": "Multi-domain Integration Expert", "department": "it_infosec", "tier": "senior" },
+    { "employeeId": "H2S010051", "name": "Mayank Kush", "designation": "Data Analyst", "department": "it_infosec", "tier": "ic" },
+
+    { "employeeId": "H2S010047", "name": "Vishal", "designation": "Admin", "department": "admin", "tier": "ic" },
+
+    { "employeeId": "H2S010054", "name": "Anjali Satti", "designation": "HR", "department": "hr", "tier": "ic" },
+
+    { "employeeId": "H2S010066", "name": "Bhavesh Kotnala", "designation": "Accountant", "department": "accounts", "tier": "ic" }
+  ]
+}

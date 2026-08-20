@@ -1,0 +1,244 @@
+{% extends "base.html" %}
+{% block title %}Tuning · Bandwidth{% endblock %}
+{% block content %}
+
+<section class="page-header">
+  <div>
+    <h1>Tuning</h1>
+    <p class="sub">Set load weights and thresholds, override classifications, and assign teams. Changes write to <code>config/bandwidth.yml</code>.</p>
+  </div>
+</section>
+
+{% if saved %}
+<div class="flash ok">Scoring settings saved. Current load uses the new numbers immediately; re-run snapshots if historical baselines should match.</div>
+{% endif %}
+
+<form method="post" action="/dashboard/tuning/scores" class="tuning-scores">
+<section class="panel">
+  <div class="panel-head">
+    <div>
+      <h2>Capacity thresholds</h2>
+      <p class="hint">Utilisation bands for the overview. Green under the first cut-off, amber under the second, otherwise red.</p>
+    </div>
+    <div class="panel-actions">
+      <button class="btn ghost"
+              type="button"
+              hx-get="/api/bandwidth/preview"
+              hx-target="#preview"
+              hx-swap="innerHTML"
+              hx-on::after-request="document.getElementById('preview').dataset.raw = event.detail.xhr.responseText; renderPreview();">
+        Live preview
+      </button>
+      <button class="btn" type="submit">Save scoring</button>
+    </div>
+  </div>
+  <div class="threshold-grid">
+    <label class="field">
+      <span>Available under (%)</span>
+      <input type="number" name="green_max" min="1" max="200" step="1" value="{{ bands.green_max or 60 }}" required />
+    </label>
+    <label class="field">
+      <span>Busy under (%)</span>
+      <input type="number" name="amber_max" min="1" max="200" step="1" value="{{ bands.amber_max or 90 }}" required />
+    </label>
+    <label class="field">
+      <span>Sub-task load ×</span>
+      <input type="number" name="subtask_multiplier" min="0" max="5" step="0.1" value="{{ subtask_multiplier }}" required />
+    </label>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <div>
+      <h2>Task type load &amp; thresholds</h2>
+      <p class="hint">Load is the base weight for an open ticket of that work type. Threshold is expected days-in-status before the staleness multiplier starts ramping (capped at 1.5×).</p>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="table score-table">
+      <thead>
+        <tr>
+          <th>Task type</th>
+          <th class="num">Load weight</th>
+          <th class="num">Stuck threshold (days)</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for key, meta in work_types.items() %}
+        <tr>
+          <td>
+            <span class="tag-dot"><i style="background: {{ work_type_color(key) }}"></i>{{ meta.label or key }}</span>
+          </td>
+          <td class="num">
+            <input class="score-input"
+                   type="number"
+                   name="wt_weight_{{ key }}"
+                   min="0"
+                   max="20"
+                   step="0.1"
+                   value="{{ meta.weight }}"
+                   required />
+          </td>
+          <td class="num">
+            <input class="score-input"
+                   type="number"
+                   name="wt_expected_{{ key }}"
+                   min="0"
+                   max="60"
+                   step="1"
+                   value="{{ meta.expected_days }}"
+                   required />
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <div>
+      <h2>Ticket type multipliers</h2>
+      <p class="hint">Extra multiplier by Jira issue type (Bug, Story, Task, …). Final load = task weight × ticket multiplier × staleness. Sub-tasks use the Sub-task load × above.</p>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="table score-table">
+      <thead>
+        <tr>
+          <th>Ticket type</th>
+          <th class="num">Load multiplier</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for name, mult in issue_types.items() %}
+        <tr>
+          <td>{{ name }}</td>
+          <td class="num">
+            <input type="hidden" name="issue_type_key" value="{{ name }}" />
+            <input class="score-input"
+                   type="number"
+                   name="issue_type_mult"
+                   min="0"
+                   max="5"
+                   step="0.05"
+                   value="{{ mult }}"
+                   required />
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="2" class="empty">No issue types found yet — sync Jira first.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="panel-foot">
+    <button class="btn" type="submit">Save scoring</button>
+  </div>
+  <div id="preview" class="preview-box muted">Preview will appear here.</div>
+</section>
+</form>
+
+<section class="panel flush">
+  <div class="panel-head">
+    <div>
+      <h2>Unclassified open tickets</h2>
+      <p class="hint">Assign a work type so these stop landing in the catch-all bucket.</p>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>Key</th><th>Summary</th><th>Project</th><th>Assign type</th></tr>
+      </thead>
+      <tbody>
+        {% for klass, issue in unclassified %}
+        <tr>
+          <td><code>{{ issue.key }}</code></td>
+          <td class="summary" title="{{ issue.summary }}">{{ issue.summary or '—' }}</td>
+          <td class="muted">{{ issue.project_key or '—' }}</td>
+          <td>
+            <form method="post" action="/dashboard/tuning/override" class="inline-form">
+              <input type="hidden" name="issue_id" value="{{ issue.id }}" />
+              <select name="work_type">
+                {% for key, meta in work_types.items() %}
+                <option value="{{ key }}">{{ meta.label or key }}</option>
+                {% endfor %}
+              </select>
+              <button class="btn small" type="submit">Save</button>
+            </form>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="4" class="empty">No unclassified open tickets.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="panel flush">
+  <div class="panel-head">
+    <div>
+      <h2>Employee teams</h2>
+      <p class="hint">Team drives the classifier tiebreakers and the baseline fallback.</p>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>Name</th><th>Team</th></tr>
+      </thead>
+      <tbody>
+        {% for e in employees %}
+        <tr>
+          <td>
+            <span class="who">
+              <span class="avatar sm">{{ initials(e.display_name) }}</span>
+              <span class="n">{{ e.display_name or e.account_id }}</span>
+            </span>
+          </td>
+          <td>
+            <form method="post" action="/dashboard/tuning/employee" class="inline-form">
+              <input type="hidden" name="account_id" value="{{ e.account_id }}" />
+              <select name="team_key">
+                <option value="">—</option>
+                {% for key, meta in teams.items() %}
+                <option value="{{ key }}" {% if e.team_key == key %}selected{% endif %}>{{ meta.label or key }}</option>
+                {% endfor %}
+              </select>
+              <button class="btn ghost small" type="submit">Update</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+function renderPreview() {
+  const el = document.getElementById('preview');
+  try {
+    const data = JSON.parse(el.dataset.raw || '{}');
+    if (!data.people) { el.textContent = 'No data'; return; }
+    const rows = data.people.map(p =>
+      `<tr><td>${p.display_name || p.account_id}</td><td class="num">${p.bandwidth_pct}%</td>` +
+      `<td><span class="pill ${p.band}">${p.band}</span></td><td class="num">${p.current_load}</td>` +
+      `<td class="num">${p.baseline}</td><td class="num">${p.ticket_count}</td></tr>`
+    ).join('');
+    el.innerHTML = `<div class="table-wrap"><table class="table"><thead><tr><th>Name</th><th>Utilisation</th>` +
+      `<th>Band</th><th>Load</th><th>Baseline</th><th>Tickets</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    el.classList.remove('muted');
+  } catch (e) {
+    el.textContent = 'Failed to parse preview';
+  }
+}
+</script>
+{% endblock %}

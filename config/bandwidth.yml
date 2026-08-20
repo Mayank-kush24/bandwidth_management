@@ -1,0 +1,392 @@
+# Bandwidth scoring configuration — tune without touching code.
+# Reload: restart the app or re-run scripts/bw_classify.py + scripts/bw_snapshot.py
+
+baseline:
+  weeks: 8
+  min_weeks: 4
+  floor: 2.0                  # minimum denominator so tiny baselines don't explode %
+  trim: true                  # drop highest + lowest weekly loads before averaging
+  provisional_label: true     # mark people with thin history
+
+bands:
+  green_max: 60               # under this = room for more
+  amber_max: 90               # under this = near capacity; else overloaded
+
+exclusions:
+  dormant_project_days: 45    # project with no activity older than this is dormant
+  milestone_status_patterns:
+    - "(?i)milestone"
+    - "(?i)weekly\\s*target"
+    - "(?i)actions\\s+for\\s+execution"
+  exclude_unassigned: true
+  exclude_done: true
+
+# What a status says about whether the *assignee* is carrying the ticket now.
+# Jira's own statusCategory cannot answer this: the same name lands in different
+# categories per project (Ice-Box is `new` in some and `indeterminate` in others,
+# To Do and Backlog likewise), so buckets match on the status name.
+#
+# Names are matched loosely — case, spacing, punctuation and separators are
+# ignored, so "Ice-Box", "Ice box" and "ICE BOX" all hit the same entry.
+#
+#   terminal    ticket is dead; drop it from the open pool entirely
+#   multiplier  scales the ticket's weight on its current assignee.
+#               0 means the ticket is excluded from load but still visible in triage.
+#
+# Statuses not listed here fall into `status_bucket_default`.
+status_bucket_default: active
+
+status_buckets:
+  closed:
+    label: Closed / dead
+    terminal: true
+    multiplier: 0.0
+    statuses:
+      - Done
+      - Closed
+      - Completed Milestones
+      - Deployed
+      - "Invalid: Closed"
+      - Dropped
+      - Not Proceeding
+
+  # Deliberately shelved. Nobody is working these and nobody is waiting on them.
+  parked:
+    label: Parked / shelved
+    multiplier: 0.0
+    statuses:
+      - Ice Box
+      - Backlog
+      - TBD
+
+  # Alive but stalled on someone else. Still costs the owner chasing overhead,
+  # so it keeps a fraction of its weight rather than dropping to zero.
+  blocked:
+    label: Blocked / awaiting approval
+    multiplier: 0.25
+    statuses:
+      - Blocked
+      - Waiting for Approval
+
+  # The assignee's part is finished and the ticket sits with QA, a reviewer or a
+  # deploy. Jira keeps the developer as assignee through these transitions, so
+  # without this bucket their finished work would keep counting against them.
+  handed_off:
+    label: Handed off (QA / review)
+    multiplier: 0.0
+    statuses:
+      - RFQA
+      - Ready for Qa
+      - Ready To Test
+      - In QA
+      - QA In Progress
+      - Dev Complete
+      - Ready to deploy
+      - For Review
+      - In Review
+      - Under Review
+      - SME Review Done
+
+  # Committed to the assignee but not started. Real load, just not in flight.
+  queued:
+    label: Queued / not started
+    multiplier: 0.6
+    statuses:
+      - To Do
+      - New
+      - Open
+      - Incoming Request
+      - Ready for Dev
+      - Ready For Development
+      - Selected for Development
+      - Approved
+      - Basic Version Done
+
+  # Board columns named after departments or workstreams rather than progress.
+  # The status tells us nothing about stage, so they score like active work and
+  # lean on staleness to surface the ones that have gone quiet.
+  unstaged:
+    label: Unstaged (board lane)
+    multiplier: 1.0
+    statuses:
+      - ADs Category
+      - Data Management
+      - IT & InfoSec
+      - Outreach & Partnerships
+      - Production & Marketing
+      - Tech & SME
+      - Vendor Management
+      - PM Team Ticket
+      - Overall Task
+      - Frontend Task
+      - Task
+      - Figma
+      - Dreamflow
+      - ISMA
+      - NCFE
+      - P0
+      - P0 Task
+      - Project SOW Analysis
+
+  active:
+    label: In flight
+    multiplier: 1.0
+    statuses:
+      - In Progress
+      - Work in progress
+      - Development
+      - Implementing
+      - Taken In Sprint
+      - Analyzing
+      - In Conversation
+      - Brainstorm/Document
+      - SME Consultation
+      - Audit
+
+staleness:
+  max_multiplier: 1.5         # stuck ticket never exceeds 1.5x base weight
+
+subtask_multiplier: 0.5
+
+# Extra load multiplier by Jira issue type (Task, Bug, Story, …).
+# Sub-tasks still use subtask_multiplier above instead of this map.
+issue_type_multipliers:
+  Bug: 1.0
+  Enhancement: 1.0
+  Epic: 1.0
+  Feature: 1.0
+  Idea: 1.0
+  Request: 1.0
+  Story: 1.0
+  Task: 1.0
+
+# Ordered rules: first match wins, then team tiebreakers can re-rank competing hits.
+# Patterns are applied case-insensitively against issue summary.
+#
+# Weights + expected_days calibrated from Task_Ticket_Type_By_Department.xlsx
+# (completed-ticket median / p75 calendar days, excl. Unmapped). Scale is relative
+# load of holding one open ticket — not hours logged.
+work_types:
+  paid_ads:
+    label: Paid Ads
+    weight: 2.0
+    expected_days: 5
+    patterns:
+      - "\\b(meta\\s*ads?|google\\s*ads?|paid\\s*ads?|ads?\\s*set\\s*up|ads?\\s*creative|ad\\s*cop(?:y|ies)|influencer|boost)\\b"
+      - "\\b(campaign|billing|pixel)\\b"
+    prefer_teams: [marketing_comms]
+
+  # Excel: Design / Creative Asset — med 0d, p75 ~1d (mostly Project Marketing)
+  creative:
+    label: Creative / Design
+    weight: 1.5
+    expected_days: 3
+    patterns:
+      - "\\b(banner|banners|creative|creatives|carousel|poster|thumbnail|glimpse|glimpses|asset|assets|ppt|slide|slides|deck|logo|design|figma|teaser|branding|standee)\\b"
+    prefer_teams: [design_creative]
+
+  # Excel: Video / Motion Editing — med ~1d, p75 ~6d
+  video:
+    label: Video
+    weight: 2.0
+    expected_days: 4
+    patterns:
+      - "\\b(video|reel|shoot|walkthrough|edit(?:ing|ed)?|motion)\\b"
+    prefer_teams: [design_creative]
+
+  # Excel: Bug Fix / Hotfix — med ~8d, p75 ~39d (mostly Product). Split from web.
+  bug_fix:
+    label: Bug Fix / Hotfix
+    weight: 3.0
+    expected_days: 8
+    patterns:
+      - "\\b(bugs?|hot\\s*fixes?|hotfix(?:es)?)\\b"
+      - "\\b(regression|broken|not\\s*working|error|not\\s+able)\\b"
+    prefer_teams: [web_product]
+
+  # Excel: Website / Web Dev — med ~0.6d, p75 ~3d (lighter than bugs)
+  web_product:
+    label: Web / Product
+    weight: 2.5
+    expected_days: 3
+    patterns:
+      - "\\b(website|web\\s*page|homepage|cms|ticker|section|dashboard|portal|landing|deploy|prototype|mobile\\s*view|throttl|bandwidth|vm\\s*instance|codelab|page\\s*status|infra|kafka|socket)\\b"
+      - "\\b(card|cards)\\b.*\\b(website|web|mobile)\\b"
+      - "\\b(set\\s*up|setup|power\\s*bi|jira|qa|testing|test)\\b"
+    prefer_teams: [web_product]
+
+  # Excel: Data / Reporting / Dashboard — med ~4d, p75 ~17d
+  data_request:
+    label: Data Request
+    weight: 3.0
+    expected_days: 7
+    patterns:
+      - "\\b(data|dataset|database|scrap(?:e|ing)?|professionals?|students?|contacts?|leads?|analytics|looker)\\b"
+      - "\\blist\\b"
+    prefer_teams: [data_research]
+
+  # Excel: Evaluation / SME Review — med ~0d, p75 ~7d
+  evaluation:
+    label: Evaluation / SME
+    weight: 2.5
+    expected_days: 5
+    patterns:
+      - "\\b(evaluat(?:e|ion|ions)?|jury|judging|shortlist|submission|submissions|case\\s*study)\\b"
+    prefer_teams: [sme_evaluation]
+
+  # Excel: Email / Marketing Comms — med ~4d, p75 ~11d (heavier than social)
+  comms_email:
+    label: Comms / Email
+    weight: 1.5
+    expected_days: 4
+    patterns:
+      - "\\b(mails?|emails?|emailers?|reminder|invite|rsvp|announcement|comms|whats\\s*app|whatsapp|message|msg|nudge|yamm|escalation)\\b"
+    prefer_teams: [marketing_comms, program_ops]
+
+  # Excel: Social Media / Community — med ~0.5d, p75 ~7d
+  social_post:
+    label: Social Post
+    weight: 1.0
+    expected_days: 3
+    patterns:
+      - "\\b(post|social|caption|linkedin|linked\\s*in|instagram|twitter|content|community)\\b"
+    prefer_teams: [marketing_comms, design_creative]
+
+  # Excel: Outreach / Partnerships — med ~7d, p75 ~37d (was underweighted)
+  outreach:
+    label: Outreach
+    weight: 3.0
+    expected_days: 10
+    patterns:
+      - "\\b(outreach|reach\\s*out|reachout|calls?|connect|orgs|college|colleges|mentor|vendor|partnership|partnerships|partnered|volunteer|agenc(?:y|ies)|freelancer|meeting|bpo)\\b"
+    prefer_teams: [outreach_partnerships]
+
+  # Excel: Registration / Targets + Support / Escalation — med ~3–7d, long tail
+  event_ops:
+    label: Event Ops
+    weight: 3.0
+    expected_days: 8
+    patterns:
+      - "\\b(session|workshop|bootcamp|finale|venue|dry\\s*run|certificate|certificates|cohort|webinar|onboard(?:ing)?|launch|hiring|intern|execution|registration|registrations|target|targets|support\\s*(?:tickets?|queries|mails?|report)?|escalat(?:e|ion))\\b"
+      - "\\b(form|forms)\\b.*\\b(registr|onboard|signup|sign\\s*up)\\b"
+    prefer_teams: [program_ops]
+
+  # Excel: Admin / Vendor / SOP — med ~15d, p75 ~20d
+  report_doc:
+    label: Report / Doc
+    weight: 3.0
+    expected_days: 10
+    patterns:
+      - "\\b(report|tracker|sops?|plan|analysis|roadmap|process\\s*flow|guide|concept\\s*note|contract|brainstorm|admin|vendor|documentation)\\b"
+      - "\\bdoc\\b"
+    prefer_teams: [program_ops, sme_evaluation]
+
+  # Excel: Other / General — med ~1d, p75 ~7d (fallback mid-load)
+  unclassified:
+    label: Unclassified
+    weight: 2.0
+    expected_days: 5
+    patterns: []
+
+teams:
+  design_creative:
+    label: Design & Creative
+  marketing_comms:
+    label: Marketing & Comms
+  program_ops:
+    label: Program & Community Ops
+  data_research:
+    label: Data & Research
+  web_product:
+    label: Web & Product
+  sme_evaluation:
+    label: SME & Evaluation
+  outreach_partnerships:
+    label: Outreach & Partnerships
+
+# Seed employee → team. Matched by display_name against jira_users at seed time.
+# account_id wins when both are present.
+employees:
+  - display_name: Harsh Vaid
+    account_id: "712020:c455fe6e-5fec-41e4-a89b-cdba2dafac19"
+    team: design_creative
+  - display_name: shivraj
+    account_id: "62b3f8a033a882e2be4a8129"
+    team: design_creative
+
+  - display_name: Nishant Malhotra
+    account_id: "712020:0016e90f-25fe-4440-8f40-aac037a90cfb"
+    team: marketing_comms
+  - display_name: simran.thainua
+    account_id: "712020:dc97029c-379d-4e96-8749-67fb321d6f3a"
+    team: marketing_comms
+  - display_name: Kunal Solanki
+    account_id: "712020:542166c0-7481-49af-a0f3-a10a27c7eda4"
+    team: marketing_comms
+  - display_name: Shweta Singh
+    account_id: "63c8d806d579d7c6875525b0"
+    team: marketing_comms
+
+  - display_name: Priya Chandak
+    account_id: "712020:0e90105a-c741-4549-a611-1135d8f96e88"
+    team: program_ops
+  - display_name: Ganesh K
+    account_id: "712020:49146cb3-e556-4cde-a200-fd37fa37b3a4"
+    team: program_ops
+  - display_name: Shreyansh Rai
+    account_id: "712020:ee82aa98-530b-4226-9535-6fb660f6dd37"
+    team: program_ops
+  - display_name: Manit Ahuja
+    account_id: "712020:864b1e9b-a5a8-4591-8c2b-1e3649813ab4"
+    team: program_ops
+  - display_name: Harsh Rana
+    team: program_ops
+
+  - display_name: Mayank Kush
+    account_id: "712020:db5ddcd0-3fd9-448c-bcb9-82f0ef911e33"
+    team: data_research
+
+  - display_name: Pratik verma
+    account_id: "616ffe7316119e0069b6e6be"
+    team: web_product
+  - display_name: Abhinav Salar
+    team: web_product
+  - display_name: Somen Ghosh
+    team: web_product
+  - display_name: Amar Mishra.
+    team: web_product
+  - display_name: anurag.dubey
+    team: web_product
+  - display_name: aryan.srivastava
+    account_id: "712020:4d30559a-4df8-4e4c-af9a-4d61bb22e1ed"
+    team: web_product
+
+  - display_name: V Sreenivas
+    account_id: "712020:45953b16-5072-4c7c-9a79-613ec873c0de"
+    team: sme_evaluation
+  - display_name: Rohan Mujoo
+    account_id: "712020:1659b8ce-74f6-4234-b6d5-fdb9373a270a"
+    team: sme_evaluation
+
+  - display_name: Aditya Misra
+    account_id: "712020:51911b9b-09f2-4b46-a61e-10c4be565a6c"
+    team: outreach_partnerships
+  - display_name: shaivi.oberai
+    account_id: "712020:6edbfd63-476f-4ecd-9822-5348e59caab7"
+    team: outreach_partnerships
+  - display_name: Simarjit Mukherjee
+    account_id: "712020:3e11be28-2f77-4f66-ba19-1ba9dc875a5f"
+    team: outreach_partnerships
+
+# Hidden from the roster and ticket chips even if they still have Jira tickets.
+# Names are matched case-insensitively (dots treated as spaces).
+hidden_people:
+  - Dhruv Jain
+  - Aman Malhotra
+  - aman.malhotra
+  - arya
+  - ANKIT SINGH
+  - Pranav Walia
+  - tarini.gupta
+  - Tarini Gupta
+  - keshav sharma

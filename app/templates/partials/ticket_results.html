@@ -1,0 +1,5 @@
+{# HTMX response for a filter or search change: the table replaces the target,
+   the count and chips are swapped in place elsewhere on the page. #}
+<div class="headline-figure" id="match-count" hx-swap-oob="true">{{ matched }}</div>
+{% include "partials/ticket_chips.html" %}
+{% include "partials/ticket_table.html" %}

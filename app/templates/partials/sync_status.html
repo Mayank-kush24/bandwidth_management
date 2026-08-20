@@ -1,0 +1,21 @@
+{#
+  Topbar sync control. While a refresh runs the panel re-requests itself every two
+  seconds; the endpoint answers a run it watched finish with HX-Refresh, so the page
+  behind it reloads onto the new data instead of showing stale numbers.
+#}
+{% set sync = sync_state() %}
+<div id="sync-panel" class="sync-panel" hx-target="this" hx-swap="outerHTML"
+     {% if sync.status == 'running' %}hx-get="/dashboard/sync-status?watching=1" hx-trigger="load delay:2s"{% endif %}>
+  <span class="sync-dot {{ sync.status }}">{{ sync.label }}</span>
+  {% if sync.status == 'failed' %}
+    <span class="sync-note" title="{{ sync.error }}">{{ sync.error | truncate(70) }}</span>
+  {% elif sync.summary %}
+    <span class="sync-note" title="{{ sync.summary }} in {{ sync.duration_seconds }}s">{{ sync.summary }}</span>
+  {% endif %}
+  {% if sync.status != 'running' %}
+    <button class="btn ghost small" hx-post="/dashboard/sync"
+            title="Pull Jira and the Google Sheet, then rescore bandwidth">
+      Sync now
+    </button>
+  {% endif %}
+</div>

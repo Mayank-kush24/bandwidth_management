@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+{% block title %}{{ person.display_name }} · Bandwidth{% endblock %}
+{% block content %}
+
+<a class="breadcrumb" href="/dashboard/capacity">← Team capacity</a>
+
+<section class="page-header">
+  <div class="hero">
+    <span class="avatar lg band-{{ person.band }}">{{ initials(person.display_name) }}</span>
+    <div>
+      <h1>{{ person.display_name }}</h1>
+      <p class="sub">
+        {{ person.team_label or person.team_key or 'No team' }}
+        <span class="pill {{ person.band }}" style="margin-left:.4rem">{{ band_word(person.band) }}</span>
+        {% if person.provisional %}<span class="pill" style="margin-left:.3rem">provisional baseline</span>{% endif %}
+      </p>
+    </div>
+  </div>
+  <div class="hero band-{{ person.band }}">
+    <div style="text-align:right">
+      <span class="eyebrow">Utilisation</span>
+      <div class="big">{{ '%.0f'|format(person.bandwidth_pct) }}%</div>
+    </div>
+  </div>
+</section>
+
+<section class="stat-grid">
+  <article class="stat">
+    <div class="stat-top"><span class="eyebrow">Open tickets</span></div>
+    <div class="figure sm">{{ person.tickets | length }}</div>
+    <div class="foot">counted toward this person's load</div>
+  </article>
+  <article class="stat">
+    <div class="stat-top"><span class="eyebrow">Current load</span></div>
+    <div class="figure sm">{{ '%.1f'|format(person.current_load) }}</div>
+    <div class="foot">weighted points</div>
+  </article>
+  <article class="stat">
+    <div class="stat-top"><span class="eyebrow">Baseline</span></div>
+    <div class="figure sm">{{ '%.1f'|format(person.baseline) }}</div>
+    <div class="foot">trimmed mean of the last 8 weeks</div>
+  </article>
+  <article class="stat {% if person.stuck_count %}tone-amber{% endif %}">
+    <div class="stat-top"><span class="eyebrow">Stuck</span></div>
+    <div class="figure sm">{{ person.stuck_count }}</div>
+    <div class="foot">past expected turnaround</div>
+  </article>
+</section>
+
+<section class="grid-2">
+  <div class="panel">
+    <div class="panel-head">
+      <div>
+        <h2>Load over time</h2>
+        <p class="hint">Weekly load points, oldest week first.</p>
+      </div>
+    </div>
+    <canvas id="loadChart" height="120"></canvas>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <div>
+        <h2>Ticket type mix</h2>
+        <p class="hint">Share of this person's load by work type.</p>
+      </div>
+    </div>
+    <div class="split-bar">
+      {% for row in mix_rows %}
+      <span style="width: {{ row.share }}%; background: {{ work_type_color(row.key) }}"
+            title="{{ row.label }} — {{ row.count }} tickets, {{ row.share }}%"></span>
+      {% endfor %}
+    </div>
+    <div class="legend">
+      {% for row in mix_rows %}
+      <a class="legend-row" href="/dashboard/tickets?work_type={{ row.key }}">
+        <span class="swatch" style="background: {{ work_type_color(row.key) }}"></span>
+        <span class="name">{{ row.label }}</span>
+        <span class="n">{{ row.count }}</span>
+        <span class="pc">{{ row.share }}%</span>
+      </a>
+      {% else %}
+      <p class="empty">No counted tickets.</p>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<section class="panel flush">
+  <div class="panel-head">
+    <div>
+      <h2>Open tickets counted in load</h2>
+      <p class="hint">{{ person.tickets | length }} tickets. Weight is base × staleness.</p>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Key</th><th>Summary</th><th>Work type</th><th>Status</th><th>Days</th><th>Weight</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for t in person.tickets %}
+        <tr class="{{ 'is-stuck' if t.weight_detail.stuck }}">
+          <td><code>{{ t.issue_key }}</code></td>
+          <td class="summary" title="{{ t.summary }}">{{ t.summary or '—' }}</td>
+          <td><span class="tag-dot"><i style="background: {{ work_type_color(t.work_type) }}"></i>{{ t.work_type_label }}</span></td>
+          <td><span class="pill">{{ t.status_name or '—' }}</span></td>
+          <td class="num">
+            {{ t.weight_detail.days_in_status | round(0) | int }}
+            {% if t.weight_detail.stuck %}<span class="pill amber" style="margin-left:.3rem">stuck</span>{% endif %}
+          </td>
+          <td class="num">
+            {{ '%.2f'|format(t.weight_detail.weight) }}
+            <span class="muted" style="font-weight:400">({{ t.weight_detail.base_weight }} × {{ t.weight_detail.issue_type_multiplier }} × {{ t.weight_detail.staleness_multiplier }})</span>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="empty">No counted open tickets.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const spark = {{ person.sparkline | tojson }};
+  const loadCtx = document.getElementById('loadChart');
+  if (loadCtx && spark.length) {
+    new Chart(loadCtx, {
+      type: 'line',
+      data: {
+        labels: spark.map((_, i) => `W${i + 1}`),
+        datasets: [{
+          data: spark,
+          borderColor: '#0e1116',
+          backgroundColor: 'rgba(14,17,22,0.07)',
+          borderWidth: 2,
+          pointRadius: 0,
+          fill: true,
+          tension: 0.35,
+        }]
+      },
+      options: {
+        plugins: { legend: { display: false } },
+        scales: {
+          y: { beginAtZero: true, grid: { color: '#eff1f5' }, border: { display: false } },
+          x: { grid: { display: false }, border: { display: false } }
+        }
+      }
+    });
+  }
+</script>
+{% endblock %}

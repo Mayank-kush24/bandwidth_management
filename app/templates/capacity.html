@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Team capacity · Bandwidth{% endblock %}
+{% block content %}
+
+<section class="page-header">
+  <div>
+    <h1>Team capacity</h1>
+    <p class="sub">Current load against each person's own baseline, with their open ticket count and work-type mix.</p>
+  </div>
+  {% with oob = false %}{% include "partials/capacity_chips.html" %}{% endwith %}
+</section>
+
+{# Filters re-request this page and HTMX gets back just the table, so searching
+   for a person never reloads. The same trigger refreshes on a timer, which
+   keeps whatever filters are currently applied. #}
+<form class="toolbar"
+      method="get"
+      action="/dashboard/capacity"
+      hx-get="/dashboard/capacity"
+      hx-target="#capacity-results"
+      hx-swap="innerHTML"
+      hx-indicator="#capacity-results"
+      hx-trigger="change, keyup changed delay:200ms from:input[name='q'], search from:input[name='q'], submit, every 120s">
+  <select name="team">
+    <option value="">All teams</option>
+    {% for key, meta in teams.items() %}
+    <option value="{{ key }}" {% if selected_team == key %}selected{% endif %}>{{ meta.label or key }}</option>
+    {% endfor %}
+  </select>
+  <select name="band">
+    <option value="">All statuses</option>
+    <option value="red" {% if selected_band == 'red' %}selected{% endif %}>Overloaded</option>
+    <option value="amber" {% if selected_band == 'amber' %}selected{% endif %}>Busy</option>
+    <option value="green" {% if selected_band == 'green' %}selected{% endif %}>Available</option>
+  </select>
+  <input type="search" name="q" placeholder="Search people…" value="{{ q }}" autocomplete="off" />
+  <span class="spacer"></span>
+  <a class="btn ghost small" href="/dashboard/capacity">Reset</a>
+</form>
+
+<div id="capacity-results">
+  {% include "partials/capacity_table.html" %}
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/sparklines.js"></script>
+{% endblock %}

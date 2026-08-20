@@ -1,0 +1,13 @@
+{# Work-type filter chips. `oob` marks it for an out-of-band swap so the links
+   pick up the current filters after a live search. #}
+<div class="chip-row" id="chip-row" {% if oob %}hx-swap-oob="true"{% endif %}>
+  <a class="chip {{ 'on' if not filters.work_type }}" href="/dashboard/tickets{{ qs(filters, work_type='') }}">
+    All types <span class="mono">{{ total_open }}</span>
+  </a>
+  {% for f in facets %}
+  <a class="chip {{ 'on' if filters.work_type == f.key }}" href="/dashboard/tickets{{ qs(filters, work_type=f.key) }}">
+    <span class="dot" style="background: {{ work_type_color(f.key) }}"></span>
+    {{ f.label }} <span class="mono">{{ f.count }}</span>
+  </a>
+  {% endfor %}
+</div>
