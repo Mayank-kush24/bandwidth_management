@@ -2,7 +2,7 @@
 {% block title %}{{ person.display_name }} · Bandwidth{% endblock %}
 {% block content %}
 
-<a class="breadcrumb" href="/dashboard/capacity">← Team capacity</a>
+<a class="breadcrumb" href="{{ base }}/dashboard/capacity">← Team capacity</a>
 
 <section class="page-header">
   <div class="hero">
@@ -73,7 +73,7 @@
     </div>
     <div class="legend">
       {% for row in mix_rows %}
-      <a class="legend-row" href="/dashboard/tickets?work_type={{ row.key }}">
+      <a class="legend-row" href="{{ base }}/dashboard/tickets?work_type={{ row.key }}">
         <span class="swatch" style="background: {{ work_type_color(row.key) }}"></span>
         <span class="name">{{ row.label }}</span>
         <span class="n">{{ row.count }}</span>
@@ -83,6 +83,48 @@
       <p class="empty">No counted tickets.</p>
       {% endfor %}
     </div>
+  </div>
+</section>
+
+<section class="panel flush">
+  <div class="panel-head">
+    <div>
+      <h2>Where this bandwidth goes</h2>
+      <p class="hint">
+        This person's load split by project. "Of baseline" is that project measured
+        against their usual weekly load, so it reads on the same scale as their utilisation.
+      </p>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Project</th><th>Tickets</th><th>Load</th><th>Share of their load</th><th>Of baseline</th><th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in project_rows %}
+        <tr>
+          <td><span class="tag-dot"><i style="background: {{ project_color(row.key) }}"></i>{{ row.label }}</span></td>
+          <td class="num">{{ row.count }}</td>
+          <td class="num">{{ '%.1f'|format(row.load) }}</td>
+          <td>
+            <span class="load-cell">
+              <span class="v">{{ row.share }}%</span>
+              <span class="bar"><i style="width: {{ [row.share, 100] | min }}%; background: {{ project_color(row.key) }}"></i></span>
+            </span>
+          </td>
+          <td class="num">{{ row.baseline_share }}%</td>
+          <td style="text-align:right">
+            <a class="btn ghost small" href="{{ base }}/dashboard/projects/{{ row.key }}">Project</a>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="empty">No counted tickets.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
   </div>
 </section>
 

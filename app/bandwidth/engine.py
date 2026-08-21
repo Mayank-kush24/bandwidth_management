@@ -18,7 +18,18 @@ from app.bandwidth.config import (
 )
 from app.bandwidth.status import terminal_names
 from app.bandwidth.weights import TicketWeight, compute_ticket_weight
-from app.models import BwEmployee, BwIssueClass, BwLoadSnapshot, JiraIssue, JiraUser
+from app.models import (
+    BwEmployee,
+    BwIssueClass,
+    BwLoadSnapshot,
+    JiraIssue,
+    JiraProject,
+    JiraUser,
+)
+
+
+NO_PROJECT_KEY = "__no_project__"
+NO_PROJECT_LABEL = "No project"
 
 
 @dataclass
@@ -27,6 +38,7 @@ class ScoredTicket:
     issue_key: str
     summary: str | None
     project_key: str | None
+    project_name: str | None
     status_name: str | None
     assignee_account_id: str | None
     work_type: str
@@ -58,6 +70,7 @@ class PersonBandwidth:
     tickets: list[ScoredTicket] = field(default_factory=list)
     sparkline: list[float] = field(default_factory=list)
     work_type_mix: dict[str, float] = field(default_factory=dict)
+    project_mix: dict[str, float] = field(default_factory=dict)
 
 
 def _utcnow() -> datetime:
@@ -153,6 +166,24 @@ def _user_name_map(session: Session) -> dict[str, str]:
     }
 
 
+def project_name_map(session: Session) -> dict[str, str]:
+    """Project key to the human name Jira returned for it.
+
+    The API sends `fields.project.name` with every issue and the sync stores it
+    on `jira_projects`, so the readable programme name costs one small query
+    rather than another call out to Jira.
+    """
+    return {
+        key: name
+        for key, name in session.execute(
+            select(JiraProject.key, JiraProject.name).where(
+                JiraProject.key.is_not(None)
+            )
+        ).all()
+        if name
+    }
+
+
 def score_open_tickets(
     session: Session,
     *,
@@ -169,6 +200,7 @@ def score_open_tickets(
     classes = _class_map(session)
     meta = work_type_meta(cfg)
     names = _user_name_map(session) if resolve_names else {}
+    project_names = project_name_map(session)
 
     stmt: Select[Any] = select(JiraIssue).where(
         JiraIssue.deleted_at.is_(None),
@@ -235,6 +267,8 @@ def score_open_tickets(
                 issue_key=issue.key,
                 summary=issue.summary,
                 project_key=issue.project_key,
+                project_name=project_names.get(issue.project_key or "")
+                or issue.project_key,
                 status_name=issue.status_name,
                 assignee_account_id=issue.assignee_account_id,
                 work_type=work_type,
@@ -436,9 +470,14 @@ def people_from_tickets(
         owned = counted_of.get(account_id, [])
         current = round(sum(t.weight_detail.weight for t in owned), 3)
         mix: dict[str, float] = {}
+        projects: dict[str, float] = {}
         for t in owned:
             mix[t.work_type] = round(
                 mix.get(t.work_type, 0.0) + t.weight_detail.weight, 3
+            )
+            pkey = t.project_key or NO_PROJECT_KEY
+            projects[pkey] = round(
+                projects.get(pkey, 0.0) + t.weight_detail.weight, 3
             )
 
         baseline, provisional, sparkline = baselines[account_id]
@@ -461,6 +500,7 @@ def people_from_tickets(
                 tickets=owned,
                 sparkline=[round(x, 2) for x in sparkline],
                 work_type_mix=mix,
+                project_mix=projects,
             )
         )
 
@@ -496,8 +536,11 @@ def compute_person_bandwidth(
     current = round(sum(t.weight_detail.weight for t in tickets), 3)
     stuck = sum(1 for t in tickets if t.weight_detail.stuck)
     mix: dict[str, float] = {}
+    projects: dict[str, float] = {}
     for t in tickets:
         mix[t.work_type] = round(mix.get(t.work_type, 0.0) + t.weight_detail.weight, 3)
+        pkey = t.project_key or NO_PROJECT_KEY
+        projects[pkey] = round(projects.get(pkey, 0.0) + t.weight_detail.weight, 3)
 
     baseline, provisional, sparkline = _baseline_for(
         session, account_id, team_key, cfg
@@ -520,6 +563,7 @@ def compute_person_bandwidth(
         tickets=tickets if include_tickets else [],
         sparkline=[round(x, 2) for x in sparkline],
         work_type_mix=mix,
+        project_mix=projects,
     )
 
 
@@ -595,6 +639,41 @@ class GroupSlice:
 
 
 @dataclass
+class ProjectContributor:
+    """One person's slice of a single project's load."""
+
+    account_id: str
+    display_name: str
+    load: float
+    ticket_count: int
+    stuck_count: int
+    share_of_project: float  # % of the project's load this person carries
+    share_of_person: float  # % of this person's own load spent here
+    bandwidth_pct: float  # their overall utilisation, for context
+    band: str
+
+
+@dataclass
+class ProjectBandwidth:
+    """A project's claim on the org's bandwidth."""
+
+    project_key: str
+    project_name: str
+    open_count: int
+    counted_count: int
+    excluded_count: int
+    stuck_count: int
+    load: float
+    load_share: float  # % of all counted load points
+    count_share: float
+    people_count: int
+    top_work_type: str | None
+    top_work_type_label: str | None
+    work_type_mix: list[dict[str, Any]] = field(default_factory=list)
+    contributors: list[ProjectContributor] = field(default_factory=list)
+
+
+@dataclass
 class MatrixRow:
     team_key: str
     team_label: str
@@ -661,6 +740,149 @@ def _rollup(
     ]
     out.sort(key=lambda g: (-g.open_count, g.label))
     return out[:limit] if limit else out
+
+
+def projects_from_tickets(
+    tickets: list[ScoredTicket],
+    people: list[PersonBandwidth],
+    *,
+    team: str | None = None,
+) -> list[ProjectBandwidth]:
+    """Load points per project, and who inside each project is carrying them.
+
+    Shares are of load points, not ticket counts: a project holding two stale
+    bugs takes more bandwidth than one holding five fresh social posts, and the
+    whole point of the weights is to say so.
+    """
+    if team:
+        tickets = [t for t in tickets if t.team_key == team]
+    person_of = {p.account_id: p for p in people}
+    total_load = round(
+        sum(t.weight_detail.weight for t in tickets if not t.weight_detail.excluded), 3
+    )
+    total_open = len(tickets)
+
+    buckets: dict[str, dict[str, Any]] = {}
+    for t in tickets:
+        key = t.project_key or NO_PROJECT_KEY
+        bucket = buckets.setdefault(
+            key,
+            {
+                "name": t.project_name or t.project_key or NO_PROJECT_LABEL,
+                "open": 0,
+                "counted": 0,
+                "excluded": 0,
+                "stuck": 0,
+                "load": 0.0,
+                "work_types": {},
+                "people": {},
+            },
+        )
+        bucket["open"] += 1
+        if t.weight_detail.excluded:
+            bucket["excluded"] += 1
+            continue
+        weight = t.weight_detail.weight
+        bucket["counted"] += 1
+        bucket["load"] += weight
+        if t.weight_detail.stuck:
+            bucket["stuck"] += 1
+
+        wt = bucket["work_types"].setdefault(
+            t.work_type, {"label": t.work_type_label, "load": 0.0, "count": 0}
+        )
+        wt["load"] += weight
+        wt["count"] += 1
+
+        if not t.assignee_account_id:
+            continue
+        who = bucket["people"].setdefault(
+            t.assignee_account_id,
+            {"name": t.assignee_name or t.assignee_account_id, "load": 0.0, "count": 0, "stuck": 0},
+        )
+        who["load"] += weight
+        who["count"] += 1
+        if t.weight_detail.stuck:
+            who["stuck"] += 1
+
+    out: list[ProjectBandwidth] = []
+    for key, bucket in buckets.items():
+        load = round(bucket["load"], 2)
+        mix = sorted(
+            (
+                {
+                    "key": wt_key,
+                    "label": wt["label"] or wt_key.replace("_", " ").title(),
+                    "load": round(wt["load"], 2),
+                    "count": wt["count"],
+                    "share": _share(wt["load"], bucket["load"]),
+                }
+                for wt_key, wt in bucket["work_types"].items()
+            ),
+            key=lambda row: -row["load"],
+        )
+        contributors: list[ProjectContributor] = []
+        for account_id, who in bucket["people"].items():
+            person = person_of.get(account_id)
+            contributors.append(
+                ProjectContributor(
+                    account_id=account_id,
+                    display_name=(person.display_name if person else None)
+                    or who["name"],
+                    load=round(who["load"], 2),
+                    ticket_count=who["count"],
+                    stuck_count=who["stuck"],
+                    share_of_project=_share(who["load"], bucket["load"]),
+                    share_of_person=_share(
+                        who["load"], person.current_load if person else 0.0
+                    ),
+                    bandwidth_pct=person.bandwidth_pct if person else 0.0,
+                    band=person.band if person else "green",
+                )
+            )
+        contributors.sort(key=lambda c: (-c.load, c.display_name))
+        out.append(
+            ProjectBandwidth(
+                project_key=key,
+                project_name=bucket["name"],
+                open_count=bucket["open"],
+                counted_count=bucket["counted"],
+                excluded_count=bucket["excluded"],
+                stuck_count=bucket["stuck"],
+                load=load,
+                load_share=_share(bucket["load"], total_load),
+                count_share=_share(bucket["open"], total_open),
+                people_count=len(contributors),
+                top_work_type=mix[0]["key"] if mix else None,
+                top_work_type_label=mix[0]["label"] if mix else None,
+                work_type_mix=mix,
+                contributors=contributors,
+            )
+        )
+    out.sort(key=lambda p: (-p.load, -p.open_count, p.project_name))
+    return out
+
+
+def project_to_dict(
+    project: ProjectBandwidth, *, with_detail: bool = False
+) -> dict[str, Any]:
+    data = {
+        "project_key": project.project_key,
+        "project_name": project.project_name,
+        "open_count": project.open_count,
+        "counted_count": project.counted_count,
+        "excluded_count": project.excluded_count,
+        "stuck_count": project.stuck_count,
+        "load_points": project.load,
+        "load_share": project.load_share,
+        "count_share": project.count_share,
+        "people_count": project.people_count,
+        "top_work_type": project.top_work_type,
+    }
+    if with_detail:
+        data["work_type_mix"] = project.work_type_mix
+        data["contributors"] = [asdict(c) for c in project.contributors]
+    return data
 
 
 def ticket_stats(
@@ -771,8 +993,8 @@ def ticket_stats_from_tickets(
     )
     by_project = _rollup(
         tickets,
-        lambda t: t.project_key,
-        lambda t: t.project_key or "—",
+        lambda t: t.project_key or NO_PROJECT_KEY,
+        lambda t: t.project_name or t.project_key or NO_PROJECT_LABEL,
         total=total,
         limit=8,
     )
@@ -889,6 +1111,7 @@ def person_to_dict(p: PersonBandwidth, *, with_tickets: bool = False) -> dict[st
         "stuck_count": p.stuck_count,
         "sparkline": p.sparkline,
         "work_type_mix": p.work_type_mix,
+        "project_mix": p.project_mix,
     }
     if with_tickets:
         data["tickets"] = [
@@ -897,6 +1120,7 @@ def person_to_dict(p: PersonBandwidth, *, with_tickets: bool = False) -> dict[st
                 "issue_key": t.issue_key,
                 "summary": t.summary,
                 "project_key": t.project_key,
+                "project_name": t.project_name,
                 "status_name": t.status_name,
                 "work_type": t.work_type,
                 "work_type_label": t.work_type_label,
@@ -922,6 +1146,7 @@ def scored_ticket_to_dict(t: ScoredTicket) -> dict[str, Any]:
         "issue_key": t.issue_key,
         "summary": t.summary,
         "project_key": t.project_key,
+        "project_name": t.project_name,
         "status_name": t.status_name,
         "assignee_account_id": t.assignee_account_id,
         "assignee_name": t.assignee_name,

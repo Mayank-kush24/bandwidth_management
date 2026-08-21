@@ -204,9 +204,26 @@ code {
   align-items: center;
   gap: 0.6rem;
 }
+.last-updated {
+  color: var(--muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
 .sync-note {
   color: var(--muted-2);
   max-width: 30ch;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.cdi-user {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-weight: 600;
+}
+.cdi-user-name {
+  max-width: 18ch;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -875,6 +892,7 @@ button.btn { line-height: 1.45; }
 /* htmx marks the indicator element while a filter request is in flight. Fading
    rather than blanking keeps the table from jumping between keystrokes. */
 #ticket-results.htmx-request,
+#project-results.htmx-request,
 #capacity-results.htmx-request {
   opacity: 0.45;
   transition: opacity 0.12s ease-in;

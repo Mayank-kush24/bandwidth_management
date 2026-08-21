@@ -29,10 +29,14 @@ from app.bandwidth.config import (
     load_bandwidth_config,
 )
 from app.bandwidth.engine import (
+    NO_PROJECT_KEY,
+    NO_PROJECT_LABEL,
     PersonBandwidth,
+    ProjectBandwidth,
     ScoredTicket,
     TicketStats,
     people_from_tickets,
+    projects_from_tickets,
     score_open_tickets,
     ticket_stats_from_tickets,
 )
@@ -82,9 +86,10 @@ class Snapshot:
     search_blobs: list[str]
     work_type_facets: list[Facet]
     assignee_facets: list[Facet]
-    projects: list[str]
+    project_facets: list[Facet]
     names: dict[str, str]
     _stats: dict[str | None, TicketStats] = field(default_factory=dict)
+    _projects: dict[str | None, list[ProjectBandwidth]] = field(default_factory=dict)
     _triage: dict[str, list[ScoredTicket]] | None = None
     _lock: threading.Lock = field(default_factory=threading.Lock)
 
@@ -114,6 +119,20 @@ class Snapshot:
                 cached = ticket_stats_from_tickets(self.tickets, team=team)
                 self._stats[team] = cached
             return cached
+
+    def projects(self, *, team: str | None = None) -> list[ProjectBandwidth]:
+        with self._lock:
+            cached = self._projects.get(team)
+            if cached is None:
+                cached = projects_from_tickets(self.tickets, self.people, team=team)
+                self._projects[team] = cached
+            return cached
+
+    def project(self, project_key: str) -> ProjectBandwidth | None:
+        for project in self.projects():
+            if project.project_key == project_key:
+                return project
+        return None
 
     def triage(self) -> dict[str, list[ScoredTicket]]:
         with self._lock:
@@ -151,7 +170,10 @@ class Snapshot:
                 continue
             if team and ticket.team_key != team:
                 continue
-            if project and ticket.project_key != project:
+            if project == NO_PROJECT_KEY:
+                if ticket.project_key:
+                    continue
+            elif project and ticket.project_key != project:
                 continue
             if assignee == UNASSIGNED:
                 if ticket.assignee_account_id:
@@ -202,13 +224,21 @@ def _build(
 
     work_types: dict[str, Facet] = {}
     assignees: dict[str, Facet] = {}
-    projects: set[str] = set()
+    projects: dict[str, Facet] = {}
     names: dict[str, str] = {}
     blobs: list[str] = []
     for t in tickets:
         blobs.append(f"{t.issue_key or ''} {t.summary or ''}".lower())
-        if t.project_key:
-            projects.add(t.project_key)
+        project_key = t.project_key or NO_PROJECT_KEY
+        project = projects.get(project_key)
+        if project is None:
+            projects[project_key] = Facet(
+                project_key,
+                t.project_name or t.project_key or NO_PROJECT_LABEL,
+                1,
+            )
+        else:
+            project.count += 1
         facet = work_types.get(t.work_type)
         if facet is None:
             work_types[t.work_type] = Facet(t.work_type, t.work_type_label, 1)
@@ -242,7 +272,10 @@ def _build(
             assignees.values(),
             key=lambda f: (f.key == UNASSIGNED, f.label.lower()),
         ),
-        projects=sorted(projects),
+        project_facets=sorted(
+            projects.values(),
+            key=lambda f: (f.key == NO_PROJECT_KEY, f.label.lower()),
+        ),
         names=names,
     )
 
@@ -273,3 +306,9 @@ def invalidate() -> None:
     with _build_lock:
         _cache = None
         _checked_at = 0.0
+
+
+def peek_built_at() -> datetime | None:
+    """Return the cached snapshot's built_at without touching the database."""
+    cached = _cache
+    return cached.built_at if cached is not None else None

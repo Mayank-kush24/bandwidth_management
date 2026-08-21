@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Projects · Bandwidth{% endblock %}
+{% block content %}
+
+<section class="page-header">
+  <div>
+    <h1>Project bandwidth</h1>
+    <p class="sub">Where the org's capacity is going. Shares are of weighted load points, not ticket counts.</p>
+  </div>
+  <div>
+    <span class="eyebrow">Projects with open work</span>
+    <div class="headline-figure">{{ projects | length }}</div>
+  </div>
+</section>
+
+{# Filters re-request this URL and the server returns just the results, so the
+   totals and the table always describe the same filtered set. #}
+<form class="toolbar"
+      method="get"
+      action="{{ base }}/dashboard/projects"
+      hx-get="{{ base }}/dashboard/projects"
+      hx-target="#project-results"
+      hx-swap="innerHTML"
+      hx-indicator="#project-results"
+      hx-trigger="change, keyup changed delay:200ms from:input[name='q'], search from:input[name='q'], submit">
+  <select name="team">
+    <option value="">All teams</option>
+    {% for key, meta in teams.items() %}
+    <option value="{{ key }}" {% if selected_team == key %}selected{% endif %}>{{ meta.label or key }}</option>
+    {% endfor %}
+  </select>
+  <input type="search" name="q" placeholder="Search project name or key…" value="{{ q }}" autocomplete="off" />
+  <span class="spacer"></span>
+  <a class="btn ghost small" href="{{ base }}/dashboard/projects">Reset</a>
+</form>
+
+<div id="project-results">
+  {% include "partials/project_results.html" %}
+</div>
+
+{% endblock %}

@@ -94,6 +94,31 @@ def is_running() -> bool:
     return _state.status == "running"
 
 
+def last_updated_at() -> datetime | None:
+    """Best-effort timestamp for the topbar 'Last updated' label.
+
+    Prefers the most recent completed refresh in this process; falls back to the
+    in-memory bandwidth snapshot so a restart still shows when data was last built
+    (once any page has warmed the cache).
+    """
+    candidates: list[datetime] = []
+    if _state.finished_at is not None:
+        candidates.append(_state.finished_at)
+    try:
+        from app.bandwidth.snapshot import peek_built_at
+
+        built = peek_built_at()
+        if built is not None:
+            candidates.append(built)
+    except Exception:
+        logger.debug(
+            "Could not read snapshot built_at for last-updated label", exc_info=True
+        )
+    if not candidates:
+        return None
+    return max(candidates)
+
+
 def _now() -> datetime:
     return datetime.now(timezone.utc)
 

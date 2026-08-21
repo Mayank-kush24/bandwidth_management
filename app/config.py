@@ -56,6 +56,12 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     auto_create_tables: bool = True
 
+    # Dashboard process refreshes Jira + sheet + bandwidth on this interval.
+    # 0 disables the in-process scheduler (use cron / Task Scheduler instead).
+    auto_refresh_minutes: int = 60
+    # Seconds to wait after boot before the first scheduled refresh.
+    auto_refresh_initial_delay_seconds: int = 60
+
     @property
     def sqlalchemy_url(self) -> str:
         """Assemble the connection URL, percent-escaping credentials.

@@ -7,7 +7,7 @@
     <h1>Dashboard</h1>
     <p class="sub">Open ticket volume, what kind of work it is, and who is carrying it.</p>
   </div>
-  <form method="get" action="/dashboard" class="toolbar" style="margin:0">
+  <form method="get" action="{{ base }}/dashboard" class="toolbar" style="margin:0">
     <select name="team" onchange="this.form.submit()">
       <option value="">All teams</option>
       {% for key, meta in teams.items() %}
@@ -106,7 +106,7 @@
 
     <div class="legend">
       {% for s in stats.by_work_type %}
-      <a class="legend-row" href="/dashboard/tickets?work_type={{ s.key }}">
+      <a class="legend-row" href="{{ base }}/dashboard/tickets?work_type={{ s.key }}">
         <span class="swatch" style="background: {{ work_type_color(s.key) }}"></span>
         <span class="name" title="{{ s.label }}">{{ s.label }}</span>
         <span class="n"
@@ -133,11 +133,11 @@
           </svg>
           Overcapacity
         </h2>
-        <a class="btn ghost small" href="/dashboard/capacity?band=red">View all</a>
+        <a class="btn ghost small" href="{{ base }}/dashboard/capacity?band=red">View all</a>
       </div>
       <div class="alert-list">
         {% for p in alerts %}
-        <a class="alert-item" href="/dashboard/person/{{ p.account_id }}">
+        <a class="alert-item" href="{{ base }}/dashboard/person/{{ p.account_id }}">
           <span class="avatar sm band-red">{{ initials(p.display_name) }}</span>
           <span class="who">
             <span class="n">{{ p.display_name or p.account_id }}</span>
@@ -173,7 +173,7 @@
         {% endfor %}
       </div>
       {% if stats.excluded_open %}
-      <a class="btn ghost small" style="margin-top:0.85rem" href="/dashboard/triage">Open triage</a>
+      <a class="btn ghost small" style="margin-top:0.85rem" href="{{ base }}/dashboard/triage">Open triage</a>
       {% endif %}
     </div>
   </div>
@@ -230,7 +230,7 @@
   <div class="panel">
     <div class="panel-head">
       <h2>Recently updated</h2>
-      <a class="btn ghost small" href="/dashboard/tickets">All tickets</a>
+      <a class="btn ghost small" href="{{ base }}/dashboard/tickets">All tickets</a>
     </div>
     <div class="mini-list">
       {% for t in stats.recent %}
@@ -253,13 +253,22 @@
   <div class="panel">
     <div class="panel-head">
       <h2>Busiest projects</h2>
+      {% if can('projects') %}
+      <a class="btn ghost small" href="{{ base }}/dashboard/projects">Project bandwidth</a>
+      {% endif %}
     </div>
     <div class="mini-list">
       {% for p in stats.by_project %}
       <div class="mini-item">
         <div style="min-width:0">
-          <div class="t">{{ p.label }}</div>
-          <div class="s">{{ p.counted_count }} counted · {{ '%.1f'|format(p.load) }} load points</div>
+          <div class="t">
+            <span class="tag-dot"><i style="background: {{ project_color(p.key) }}"></i>{{ p.label }}</span>
+          </div>
+          <div class="s">
+            {{ p.counted_count }} counted ·
+            {{ '%.1f'|format(p.load) }} points ·
+            {{ ((p.load / stats.total_load) * 100) | round(1) if stats.total_load else 0 }}% of load
+          </div>
         </div>
         <span class="when">{{ p.open_count }}</span>
       </div>

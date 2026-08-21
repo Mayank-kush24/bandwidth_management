@@ -20,6 +20,7 @@ from app.bandwidth.engine import (
     compute_person_bandwidth,
     list_bandwidth,
     person_to_dict,
+    project_to_dict,
     scored_ticket_to_dict,
     ticket_stats_to_dict,
 )
@@ -65,6 +66,33 @@ def person_detail(account_id: str) -> dict[str, Any]:
         if person is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, detail="person not found")
         return person_to_dict(person, with_tickets=True)
+
+
+@router.get("/projects")
+def projects(team: str | None = None) -> dict[str, Any]:
+    """Load points per project, as a share of the org's total."""
+    cfg = load_bandwidth_config()
+    with session_scope() as session:
+        snapshot = get_snapshot(session, cfg=cfg)
+        items = snapshot.projects(team=team)
+        return {
+            "generated_at": snapshot.built_at.isoformat(),
+            "team": team,
+            "total_load_points": round(sum(p.load for p in items), 2),
+            "items": [project_to_dict(p) for p in items],
+        }
+
+
+@router.get("/projects/{project_key}")
+def project_detail(project_key: str) -> dict[str, Any]:
+    """One project, including whose bandwidth it consumes."""
+    cfg = load_bandwidth_config()
+    with session_scope() as session:
+        snapshot = get_snapshot(session, cfg=cfg)
+        project = snapshot.project(project_key)
+        if project is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, detail="project not found")
+        return project_to_dict(project, with_detail=True)
 
 
 @router.get("/tickets/stats")

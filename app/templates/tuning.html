@@ -13,7 +13,7 @@
 <div class="flash ok">Scoring settings saved. Current load uses the new numbers immediately; re-run snapshots if historical baselines should match.</div>
 {% endif %}
 
-<form method="post" action="/dashboard/tuning/scores" class="tuning-scores">
+<form method="post" action="{{ base }}/dashboard/tuning/scores" class="tuning-scores">
 <section class="panel">
   <div class="panel-head">
     <div>
@@ -23,7 +23,7 @@
     <div class="panel-actions">
       <button class="btn ghost"
               type="button"
-              hx-get="/api/bandwidth/preview"
+              hx-get="{{ base }}/api/bandwidth/preview"
               hx-target="#preview"
               hx-swap="innerHTML"
               hx-on::after-request="document.getElementById('preview').dataset.raw = event.detail.xhr.responseText; renderPreview();">
@@ -160,7 +160,7 @@
           <td class="summary" title="{{ issue.summary }}">{{ issue.summary or '—' }}</td>
           <td class="muted">{{ issue.project_key or '—' }}</td>
           <td>
-            <form method="post" action="/dashboard/tuning/override" class="inline-form">
+            <form method="post" action="{{ base }}/dashboard/tuning/override" class="inline-form">
               <input type="hidden" name="issue_id" value="{{ issue.id }}" />
               <select name="work_type">
                 {% for key, meta in work_types.items() %}
@@ -201,7 +201,7 @@
             </span>
           </td>
           <td>
-            <form method="post" action="/dashboard/tuning/employee" class="inline-form">
+            <form method="post" action="{{ base }}/dashboard/tuning/employee" class="inline-form">
               <input type="hidden" name="account_id" value="{{ e.account_id }}" />
               <select name="team_key">
                 <option value="">—</option>

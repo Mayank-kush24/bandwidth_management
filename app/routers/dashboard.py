@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import zlib
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -19,14 +20,42 @@ from app.bandwidth.config import (
     team_label,
     update_scoring_config,
 )
-from app.bandwidth.engine import compute_person_bandwidth
+from app.bandwidth.engine import NO_PROJECT_KEY, compute_person_bandwidth
 from app.bandwidth.snapshot import UNASSIGNED, Snapshot, get_snapshot, invalidate
+from app.cdi import MODULE_PAGES
 from app.db import session_scope
+from app.h2s_cdi_auth import (
+    can_view,
+    get_portal_dashboard_url,
+    get_user,
+    mount_prefix,
+)
 from app.models import BwEmployee, BwIssueClass, JiraIssue, JiraUser
 from app.services import refresh as refresh_service
 
 TEMPLATES_DIR = Path(__file__).resolve().parents[1] / "templates"
-templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
+
+
+def _cdi_context(request: Request) -> dict[str, Any]:
+    """Portal chrome for every template: who is signed in, and what they may see.
+
+    `base` is the prefix nginx serves this module under. Every link and htmx URL
+    in the templates is written as `{{ base }}/…` so the same markup works both
+    behind the portal and when the app is run directly.
+    """
+    user = get_user(request)
+    return {
+        "base": mount_prefix(request),
+        "current_user": user,
+        "portal_dashboard_url": get_portal_dashboard_url(request),
+        "can": lambda page_id: can_view(page_id, user),
+        "module_pages": MODULE_PAGES,
+    }
+
+
+templates = Jinja2Templates(
+    directory=str(TEMPLATES_DIR), context_processors=[_cdi_context]
+)
 
 router = APIRouter(tags=["dashboard"])
 
@@ -49,6 +78,22 @@ WORK_TYPE_COLORS: dict[str, str] = {
 }
 _FALLBACK_COLORS = ["#0e7490", "#9333ea", "#b45309", "#1d4ed8", "#be123c", "#047857"]
 
+# Projects come and go with the Jira instance, so their colours are derived from
+# the key rather than listed. `hash()` is salted per process, which would repaint
+# every chart on restart, so the digest has to be a stable one.
+PROJECT_COLORS = [
+    "#1d4ed8",
+    "#c8102e",
+    "#047857",
+    "#7c3aed",
+    "#b45309",
+    "#0e7490",
+    "#be123c",
+    "#4d7c0f",
+    "#9333ea",
+    "#0f766e",
+]
+
 BAND_WORD = {"green": "available", "amber": "busy", "red": "overloaded"}
 EXCLUDE_REASON_LABELS = {
     "dormant_project": "Dormant project",
@@ -67,6 +112,12 @@ def work_type_color(key: str | None) -> str:
     if key in WORK_TYPE_COLORS:
         return WORK_TYPE_COLORS[key]
     return _FALLBACK_COLORS[hash(key) % len(_FALLBACK_COLORS)]
+
+
+def project_color(key: str | None) -> str:
+    if not key or key == NO_PROJECT_KEY:
+        return "#9aa3b0"
+    return PROJECT_COLORS[zlib.crc32(key.encode()) % len(PROJECT_COLORS)]
 
 
 def initials(name: str | None) -> str:
@@ -119,6 +170,8 @@ templates.env.globals.update(
     {
         "work_type_color": work_type_color,
         "work_type_label": work_type_label,
+        "project_color": project_color,
+        "no_project_key": NO_PROJECT_KEY,
         "top_work_type": top_work_type,
         "qs": query_string,
         "initials": initials,
@@ -130,6 +183,7 @@ templates.env.globals.update(
         # A global keeps the topbar panel self-contained: every page includes it, and
         # none of them should have to carry sync state through their own context.
         "sync_state": refresh_service.get_state,
+        "last_updated_at": refresh_service.last_updated_at,
     }
 )
 
@@ -146,17 +200,33 @@ def _is_htmx(request: Request) -> bool:
     return request.headers.get("hx-request") == "true"
 
 
-def _sync_url(path: str, filters: dict[str, Any]) -> dict[str, str]:
+def _sync_url(request: Request, path: str, filters: dict[str, Any]) -> dict[str, str]:
     """Keep the address bar shareable during live filtering.
 
     Replacing rather than pushing: type-ahead would otherwise stack a history
     entry per keystroke. Also tidier than the raw form serialisation htmx sends,
     which carries every empty field.
     """
-    return {"HX-Replace-Url": f"{path}{query_string(filters)}"}
+    return {
+        "HX-Replace-Url": f"{mount_prefix(request)}{path}{query_string(filters)}"
+    }
 
 
-@router.get("/", response_class=HTMLResponse)
+@router.get("/", include_in_schema=False)
+def root(request: Request):
+    """Land on the first page this user is allowed to open.
+
+    Not a straight render of the overview: "/" is not a portal page, so serving
+    content here would hand the dashboard to people without that grant.
+    """
+    base = mount_prefix(request)
+    user = get_user(request)
+    for page in MODULE_PAGES:
+        if can_view(page["pageId"], user):
+            return RedirectResponse(f"{base}{page['path']}")
+    return RedirectResponse(get_portal_dashboard_url(request))
+
+
 @router.get("/dashboard", response_class=HTMLResponse)
 def dashboard_home(request: Request, team: str | None = None):
     cfg = load_bandwidth_config()
@@ -202,13 +272,33 @@ def start_sync(request: Request, full: bool = False):
 
 
 @router.get("/dashboard/sync-status", response_class=HTMLResponse)
-def sync_status_panel(request: Request, watching: bool = False):
-    """Poll target for the topbar panel while a refresh is running."""
+def sync_status_panel(
+    request: Request,
+    watching: bool = False,
+    since: str | None = None,
+):
+    """Poll target for the topbar panel while a refresh is running (or on a timer).
+
+    `since` is an ISO timestamp from the panel the browser already has. When a
+    scheduled refresh finishes with a newer `finished_at`, we ask the page to
+    reload so numbers and the last-updated label stay in sync.
+    """
     state = refresh_service.get_state()
-    headers = {}
+    headers: dict[str, str] = {}
     if watching and state.status == "success":
-        # This poller watched the run finish, so the page around it is now stale.
         headers["HX-Refresh"] = "true"
+    elif since and state.status == "success" and state.finished_at is not None:
+        try:
+            since_dt = datetime.fromisoformat(since)
+            if since_dt.tzinfo is None:
+                since_dt = since_dt.replace(tzinfo=timezone.utc)
+            finished = state.finished_at
+            if finished.tzinfo is None:
+                finished = finished.replace(tzinfo=timezone.utc)
+            if finished > since_dt:
+                headers["HX-Refresh"] = "true"
+        except ValueError:
+            pass
     return templates.TemplateResponse(
         request, "partials/sync_status.html", {}, headers=headers
     )
@@ -246,7 +336,7 @@ def capacity_page(
             "partials/capacity_results.html",
             context,
             headers=_sync_url(
-                "/dashboard/capacity", {"team": team, "band": band, "q": q}
+                request, "/dashboard/capacity", {"team": team, "band": band, "q": q}
             ),
         )
 
@@ -288,7 +378,7 @@ def tickets_page(
             "nav": _nav(snapshot),
             "total_open": snapshot.total_open,
             "facets": snapshot.work_type_facets,
-            "projects": snapshot.projects,
+            "projects": snapshot.project_facets,
             "people": snapshot.assignee_facets,
             "unassigned_key": UNASSIGNED,
             "tickets": tickets[:limit],
@@ -312,7 +402,70 @@ def tickets_page(
             request,
             "partials/ticket_results.html",
             context,
-            headers=_sync_url("/dashboard/tickets", context["filters"]),
+            headers=_sync_url(request, "/dashboard/tickets", context["filters"]),
+        )
+
+
+@router.get("/dashboard/projects", response_class=HTMLResponse)
+def projects_page(
+    request: Request,
+    team: str | None = None,
+    q: str | None = None,
+):
+    """How the org's load points are split across projects."""
+    cfg = load_bandwidth_config()
+    with session_scope() as session:
+        snapshot = get_snapshot(session, cfg=cfg)
+        projects = snapshot.projects(team=team)
+        if q:
+            needle = q.strip().lower()
+            projects = [
+                p
+                for p in projects
+                if needle in p.project_name.lower()
+                or needle in p.project_key.lower()
+            ]
+        total_load = round(sum(p.load for p in projects), 1)
+        context = {
+            "nav": _nav(snapshot),
+            "projects": projects,
+            "total_load": total_load,
+            "total_open": sum(p.open_count for p in projects),
+            "busiest": projects[0] if projects else None,
+            "teams": cfg.get("teams") or {},
+            "selected_team": team,
+            "q": q or "",
+        }
+        if not _is_htmx(request):
+            return templates.TemplateResponse(request, "projects.html", context)
+        return templates.TemplateResponse(
+            request,
+            "partials/project_results.html",
+            context,
+            headers=_sync_url(request, "/dashboard/projects", {"team": team, "q": q}),
+        )
+
+
+@router.get("/dashboard/projects/{project_key}", response_class=HTMLResponse)
+def project_page(request: Request, project_key: str):
+    """One project: its share of the org, and whose bandwidth it is consuming."""
+    cfg = load_bandwidth_config()
+    with session_scope() as session:
+        snapshot = get_snapshot(session, cfg=cfg)
+        project = snapshot.project(project_key)
+        if project is None:
+            return HTMLResponse("Project not found", status_code=404)
+        org_load = round(sum(p.load for p in snapshot.projects()), 1)
+        return templates.TemplateResponse(
+            request,
+            "project.html",
+            {
+                "nav": _nav(snapshot),
+                "project": project,
+                "org_load": org_load,
+                "tickets": snapshot.search(project=project_key, state="counted"),
+                "bands": cfg.get("bands") or {},
+            },
         )
 
 
@@ -353,9 +506,45 @@ def person_page(request: Request, account_id: str):
                 "nav": _nav(snapshot),
                 "person": person,
                 "mix_rows": mix_rows,
+                "project_rows": _project_rows(person),
                 "bands": cfg.get("bands") or {},
             },
         )
+
+
+def _project_rows(person) -> list[dict[str, Any]]:
+    """This person's load split by project, largest share first.
+
+    Shares are of their own current load, so the row answers "how much of this
+    person's bandwidth is going into that project" rather than how big the
+    project is.
+    """
+    labels = {
+        (t.project_key or NO_PROJECT_KEY): (t.project_name or t.project_key)
+        for t in person.tickets
+    }
+    return sorted(
+        (
+            {
+                "key": key,
+                "label": labels.get(key) or "No project",
+                "load": load,
+                "count": sum(
+                    1
+                    for t in person.tickets
+                    if (t.project_key or NO_PROJECT_KEY) == key
+                ),
+                "share": round((load / person.current_load) * 100, 1)
+                if person.current_load
+                else 0.0,
+                "baseline_share": round((load / person.baseline) * 100, 1)
+                if person.baseline
+                else 0.0,
+            }
+            for key, load in person.project_mix.items()
+        ),
+        key=lambda r: -r["load"],
+    )
 
 
 @router.get("/dashboard/triage", response_class=HTMLResponse)
@@ -494,7 +683,9 @@ async def tuning_scores(request: Request):
         issue_type_multipliers=issue_type_multipliers or None,
     )
     invalidate()
-    return RedirectResponse("/dashboard/tuning?saved=1", status_code=303)
+    return RedirectResponse(
+        f"{mount_prefix(request)}/dashboard/tuning?saved=1", status_code=303
+    )
 
 
 @router.post("/dashboard/tuning/override", response_class=HTMLResponse)
@@ -530,7 +721,7 @@ def tuning_override(
             )
             session.execute(stmt)
     invalidate()
-    return RedirectResponse("/dashboard/tuning", status_code=303)
+    return RedirectResponse(f"{mount_prefix(request)}/dashboard/tuning", status_code=303)
 
 
 @router.post("/dashboard/tuning/employee", response_class=HTMLResponse)
@@ -553,4 +744,4 @@ def tuning_employee(
         emp.team_key = team_key or None
         emp.team_label = team_label(emp.team_key, cfg)
     invalidate()
-    return RedirectResponse("/dashboard/tuning", status_code=303)
+    return RedirectResponse(f"{mount_prefix(request)}/dashboard/tuning", status_code=303)

@@ -19,8 +19,8 @@
    HTMX, so typing never reloads the page. #}
 <form class="toolbar"
       method="get"
-      action="/dashboard/tickets"
-      hx-get="/dashboard/tickets"
+      action="{{ base }}/dashboard/tickets"
+      hx-get="{{ base }}/dashboard/tickets"
       hx-target="#ticket-results"
       hx-swap="innerHTML"
       hx-indicator="#ticket-results"
@@ -35,7 +35,9 @@
   <select name="project">
     <option value="">All projects</option>
     {% for p in projects %}
-    <option value="{{ p }}" {% if filters.project == p %}selected{% endif %}>{{ p }}</option>
+    <option value="{{ p.key }}" {% if filters.project == p.key %}selected{% endif %}>
+      {{ p.label }} ({{ p.count }})
+    </option>
     {% endfor %}
   </select>
   <select name="assignee">
@@ -54,7 +56,7 @@
   </select>
   <input type="search" name="q" placeholder="Search key or summary…" value="{{ filters.q }}" autocomplete="off" />
   <span class="spacer"></span>
-  <a class="btn ghost small" href="/dashboard/tickets">Reset</a>
+  <a class="btn ghost small" href="{{ base }}/dashboard/tickets">Reset</a>
 </form>
 
 <div id="ticket-results">

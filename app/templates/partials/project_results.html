@@ -1,0 +1,118 @@
+{% set stuck_total = projects | sum(attribute='stuck_count') %}
+{% set top_share = projects[:3] | sum(attribute='load_share') %}
+{# Boards whose open tickets are all excluded (milestones, parked work) carry no
+   load, so they would only add zero-width slices to the chart. #}
+{% set charted = projects | selectattr('load') | list %}
+
+<section class="stat-grid">
+  <article class="stat">
+    <div class="stat-top"><span class="eyebrow">Total load</span></div>
+    <div class="figure sm">{{ '%.1f'|format(total_load) }}</div>
+    <div class="foot">weighted points across {{ total_open }} open tickets</div>
+  </article>
+  <article class="stat">
+    <div class="stat-top"><span class="eyebrow">Biggest consumer</span></div>
+    <div class="figure sm">{{ '%.0f'|format(busiest.load_share) if busiest else 0 }}%</div>
+    <div class="foot">{{ busiest.project_name if busiest else '—' }}</div>
+  </article>
+  <article class="stat">
+    <div class="stat-top"><span class="eyebrow">Top three projects</span></div>
+    <div class="figure sm">{{ '%.0f'|format(top_share) }}%</div>
+    <div class="foot">of all load points</div>
+  </article>
+  <article class="stat {% if stuck_total %}tone-amber{% endif %}">
+    <div class="stat-top"><span class="eyebrow">Stuck tickets</span></div>
+    <div class="figure sm">{{ stuck_total }}</div>
+    <div class="foot">past their expected turnaround</div>
+  </article>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <div>
+      <h2>Share of total bandwidth</h2>
+      <p class="hint">
+        {{ charted | length }} projects carry the {{ '%.1f'|format(total_load) }} load points in play.
+        {% if projects | length > charted | length %}
+        {{ projects | length - charted | length }} more have open tickets that are all excluded from load.
+        {% endif %}
+      </p>
+    </div>
+  </div>
+  <div class="split-bar">
+    {% for p in charted %}
+    <span style="width: {{ p.load_share }}%; background: {{ project_color(p.project_key) }}"
+          title="{{ p.project_name }} — {{ '%.1f'|format(p.load) }} points ({{ p.load_share }}%)"></span>
+    {% endfor %}
+  </div>
+  <div class="legend">
+    {% for p in charted %}
+    <a class="legend-row" href="{{ base }}/dashboard/projects/{{ p.project_key }}">
+      <span class="swatch" style="background: {{ project_color(p.project_key) }}"></span>
+      <span class="name" title="{{ p.project_name }}">{{ p.project_name }}</span>
+      <span class="n">{{ '%.1f'|format(p.load) }}</span>
+      <span class="pc">{{ p.load_share }}%</span>
+    </a>
+    {% else %}
+    <p class="empty">No project is carrying counted load right now.</p>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="panel flush">
+  <div class="panel-head">
+    <div>
+      <h2>Projects</h2>
+      <p class="hint">Open a project to see whose bandwidth it is consuming.</p>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Project</th>
+          <th>Key</th>
+          <th>Open</th>
+          <th>Counted</th>
+          <th>Load</th>
+          <th>Share of total</th>
+          <th>People</th>
+          <th>Main work type</th>
+          <th>Stuck</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in projects %}
+        <tr>
+          <td>
+            <a href="{{ base }}/dashboard/projects/{{ p.project_key }}">
+              <span class="tag-dot"><i style="background: {{ project_color(p.project_key) }}"></i>{{ p.project_name }}</span>
+            </a>
+          </td>
+          <td class="muted"><code>{{ p.project_key if p.project_key != no_project_key else '—' }}</code></td>
+          <td class="num">{{ p.open_count }}</td>
+          <td class="num">{{ p.counted_count }}</td>
+          <td class="num">{{ '%.1f'|format(p.load) }}</td>
+          <td>
+            <span class="load-cell">
+              <span class="v">{{ p.load_share }}%</span>
+              <span class="bar"><i style="width: {{ [p.load_share, 100] | min }}%; background: {{ project_color(p.project_key) }}"></i></span>
+            </span>
+          </td>
+          <td class="num">{{ p.people_count }}</td>
+          <td>
+            {% if p.top_work_type %}
+            <span class="tag-dot"><i style="background: {{ work_type_color(p.top_work_type) }}"></i>{{ p.top_work_type_label }}</span>
+            {% else %}<span class="muted">—</span>{% endif %}
+          </td>
+          <td class="num">
+            {% if p.stuck_count %}<span class="pill amber">{{ p.stuck_count }}</span>{% else %}—{% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="9" class="empty">No projects match this filter.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>

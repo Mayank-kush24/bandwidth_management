@@ -2,10 +2,23 @@
   Topbar sync control. While a refresh runs the panel re-requests itself every two
   seconds; the endpoint answers a run it watched finish with HX-Refresh, so the page
   behind it reloads onto the new data instead of showing stale numbers.
+
+  When idle it also polls once a minute so a scheduled hourly refresh updates the
+  "Last updated" label (and reloads the page when finished_at moves forward).
 #}
 {% set sync = sync_state() %}
+{% set updated = last_updated_at() %}
+{% set since = sync.finished_at.isoformat() if sync.finished_at else (updated.isoformat() if updated else '') %}
 <div id="sync-panel" class="sync-panel" hx-target="this" hx-swap="outerHTML"
-     {% if sync.status == 'running' %}hx-get="/dashboard/sync-status?watching=1" hx-trigger="load delay:2s"{% endif %}>
+     hx-get="{{ base }}/dashboard/sync-status?since={{ since | urlencode }}{% if sync.status == 'running' %}&watching=1{% endif %}"
+     hx-trigger="{% if sync.status == 'running' %}load delay:2s{% else %}every 60s{% endif %}">
+  {% if updated %}
+  <span class="last-updated" title="{{ updated.astimezone().strftime('%Y-%m-%d %H:%M:%S %Z') }}">
+    Last updated {{ updated.astimezone().strftime('%d %b, %H:%M') }}
+  </span>
+  {% elif nav is defined and nav.generated_at %}
+  <span class="last-updated">Last updated {{ nav.generated_at }}</span>
+  {% endif %}
   <span class="sync-dot {{ sync.status }}">{{ sync.label }}</span>
   {% if sync.status == 'failed' %}
     <span class="sync-note" title="{{ sync.error }}">{{ sync.error | truncate(70) }}</span>
@@ -13,7 +26,7 @@
     <span class="sync-note" title="{{ sync.summary }} in {{ sync.duration_seconds }}s">{{ sync.summary }}</span>
   {% endif %}
   {% if sync.status != 'running' %}
-    <button class="btn ghost small" hx-post="/dashboard/sync"
+    <button class="btn ghost small" hx-post="{{ base }}/dashboard/sync"
             title="Pull Jira and the Google Sheet, then rescore bandwidth">
       Sync now
     </button>

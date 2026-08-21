@@ -22,10 +22,11 @@
           <td>
             <span class="tag-dot"><i style="background: {{ work_type_color(t.work_type) }}"></i>{{ t.work_type_label }}</span>
           </td>
-          <td class="muted">{{ t.project_key or '—' }}</td>
+          <td class="muted" title="{{ t.project_key or '' }}">{{ t.project_name or t.project_key or '—' }}</td>
           <td>
-            {% if t.assignee_account_id %}
-            <a href="/dashboard/person/{{ t.assignee_account_id }}">{{ t.assignee_name or t.assignee_account_id }}</a>
+            {% if t.assignee_account_id and can('capacity') %}
+            <a href="{{ base }}/dashboard/person/{{ t.assignee_account_id }}">{{ t.assignee_name or t.assignee_account_id }}</a>
+            {% elif t.assignee_account_id %}{{ t.assignee_name or t.assignee_account_id }}
             {% else %}<span class="muted">Unassigned</span>{% endif %}
           </td>
           <td>

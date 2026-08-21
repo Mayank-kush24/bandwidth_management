@@ -42,7 +42,7 @@
     {% endif %}
   </td>
   <td style="text-align:right">
-    <a class="btn {{ '' if p.band == 'red' else 'ghost' }} small" href="/dashboard/person/{{ p.account_id }}">Details</a>
+    <a class="btn {{ '' if p.band == 'red' else 'ghost' }} small" href="{{ base }}/dashboard/person/{{ p.account_id }}">Details</a>
   </td>
 </tr>
 {% else %}

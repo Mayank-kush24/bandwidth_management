@@ -1,0 +1,24 @@
+fastapi==0.141.1
+uvicorn[standard]==0.52.1
+Jinja2==3.1.6
+python-multipart==0.0.32
+
+SQLAlchemy==2.0.52
+psycopg[binary]==3.3.4
+
+pydantic-settings==2.15.0
+python-dotenv==1.2.2
+PyYAML==6.0.3
+
+# Hack2skill CDI portal session (app/h2s_cdi_auth.py). httpx also carries the
+# module's registration call, so no second HTTP client is needed.
+PyJWT==2.13.0
+httpx==0.28.1
+
+# Webhook spreadsheet fallback (app/services/sheet_import.py).
+openpyxl==3.1.5
+
+# Only needed for the live Google Sheets read; the app falls back to the xlsx
+# export when these are absent.
+# google-api-python-client
+# google-auth

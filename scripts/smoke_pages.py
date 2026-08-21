@@ -2,6 +2,9 @@
 
 Guards the snapshot cache: a stale or half-built snapshot shows up here as a
 missing marker or a wrong count rather than a 500.
+
+Every path below needs a CDI portal session, so run the app with
+H2S_CDI_AUTH_DISABLED=true or these all come back as redirects to the portal.
 """
 
 from __future__ import annotations
@@ -21,10 +24,15 @@ CHECKS: list[tuple[str, tuple[str, ...]]] = [
     ("/dashboard/tickets?work_type=data_request", ("Data Request",)),
     ("/dashboard/tickets?state=stuck", ("stuck",)),
     ("/dashboard/tickets?q=chennai", ("Chennai",)),
+    (
+        "/dashboard/projects",
+        ("Project bandwidth", "project-results", "Share of total bandwidth"),
+    ),
     ("/dashboard/triage", ("Needs triage", "Dormant project")),
     ("/dashboard/tuning", ("Tuning", "Task type load", "Ticket type multipliers")),
     ("/api/bandwidth/overview", ('"people"', '"bandwidth_pct"')),
     ("/api/bandwidth/tickets/stats", ('"by_work_type"', '"totals"')),
+    ("/api/bandwidth/projects", ('"project_name"', '"load_share"')),
     ("/api/bandwidth/triage", ("dormant_project",)),
     ("/api/bandwidth/employees", ('"items"',)),
 ]
@@ -40,9 +48,27 @@ def fetch(path: str, htmx: bool = False) -> tuple[int, str, float]:
         return response.status, body, (time.perf_counter() - started) * 1000
 
 
+def project_checks() -> list[tuple[str, tuple[str, ...]]]:
+    """Drill-down paths, which only exist if some project has open work."""
+    try:
+        body = fetch("/api/bandwidth/projects")[1]
+    except Exception:  # noqa: BLE001 - the list check above already reports this
+        return []
+    key = re.search(r'"project_key":\s*"([^"]+)"', body)
+    if key is None:
+        return []
+    return [
+        (
+            f"/dashboard/projects/{key.group(1)}",
+            ("Whose bandwidth this project uses", "Of their load"),
+        ),
+        (f"/api/bandwidth/projects/{key.group(1)}", ('"contributors"', '"work_type_mix"')),
+    ]
+
+
 def main() -> int:
     failures = 0
-    for path, markers in CHECKS:
+    for path, markers in CHECKS + project_checks():
         try:
             status, body, ms = fetch(path)
         except Exception as exc:  # noqa: BLE001 - report and keep going

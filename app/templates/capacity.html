@@ -15,8 +15,8 @@
    keeps whatever filters are currently applied. #}
 <form class="toolbar"
       method="get"
-      action="/dashboard/capacity"
-      hx-get="/dashboard/capacity"
+      action="{{ base }}/dashboard/capacity"
+      hx-get="{{ base }}/dashboard/capacity"
       hx-target="#capacity-results"
       hx-swap="innerHTML"
       hx-indicator="#capacity-results"
@@ -35,7 +35,7 @@
   </select>
   <input type="search" name="q" placeholder="Search people…" value="{{ q }}" autocomplete="off" />
   <span class="spacer"></span>
-  <a class="btn ghost small" href="/dashboard/capacity">Reset</a>
+  <a class="btn ghost small" href="{{ base }}/dashboard/capacity">Reset</a>
 </form>
 
 <div id="capacity-results">
@@ -45,5 +45,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/sparklines.js"></script>
+<script src="{{ base }}/static/js/sparklines.js"></script>
 {% endblock %}

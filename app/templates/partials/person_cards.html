@@ -4,7 +4,7 @@
   {% endif %}
   {% for p in people %}
   {% set band_word = {'green': 'room', 'amber': 'near', 'red': 'over'}.get(p.band, p.band) %}
-  <a class="person-row band-{{ p.band }}" href="/dashboard/person/{{ p.account_id }}">
+  <a class="person-row band-{{ p.band }}" href="{{ base }}/dashboard/person/{{ p.account_id }}">
     <div class="rail" aria-hidden="true"></div>
     <div class="person-main">
       <div class="person-identity">
@@ -51,4 +51,4 @@
   </a>
   {% endfor %}
 </div>
-<script src="/static/js/sparklines.js"></script>
+<script src="{{ base }}/static/js/sparklines.js"></script>

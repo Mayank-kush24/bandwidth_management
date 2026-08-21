@@ -1,0 +1,164 @@
+{% extends "base.html" %}
+{% block title %}{{ project.project_name }} · Bandwidth{% endblock %}
+{% block content %}
+
+<a class="breadcrumb" href="{{ base }}/dashboard/projects">← Project bandwidth</a>
+
+<section class="page-header">
+  <div class="hero">
+    <span class="avatar lg" style="background: {{ project_color(project.project_key) }}; color:#fff">
+      {{ (project.project_key if project.project_key != no_project_key else '?')[:2] | upper }}
+    </span>
+    <div>
+      <h1>{{ project.project_name }}</h1>
+      <p class="sub">
+        {% if project.project_key != no_project_key %}<code>{{ project.project_key }}</code> · {% endif %}
+        {{ project.people_count }} people · {{ project.open_count }} open tickets
+      </p>
+    </div>
+  </div>
+  <div style="text-align:right">
+    <span class="eyebrow">Share of org bandwidth</span>
+    <div class="big">{{ project.load_share }}%</div>
+  </div>
+</section>
+
+<section class="stat-grid">
+  <article class="stat">
+    <div class="stat-top"><span class="eyebrow">Load points</span></div>
+    <div class="figure sm">{{ '%.1f'|format(project.load) }}</div>
+    <div class="foot">of {{ '%.1f'|format(org_load) }} across all projects</div>
+  </article>
+  <article class="stat">
+    <div class="stat-top"><span class="eyebrow">Counted tickets</span></div>
+    <div class="figure sm">{{ project.counted_count }}</div>
+    <div class="foot">{{ project.excluded_count }} excluded from load</div>
+  </article>
+  <article class="stat">
+    <div class="stat-top"><span class="eyebrow">People involved</span></div>
+    <div class="figure sm">{{ project.people_count }}</div>
+    <div class="foot">carrying this project's work</div>
+  </article>
+  <article class="stat {% if project.stuck_count %}tone-amber{% endif %}">
+    <div class="stat-top"><span class="eyebrow">Stuck</span></div>
+    <div class="figure sm">{{ project.stuck_count }}</div>
+    <div class="foot">past expected turnaround</div>
+  </article>
+</section>
+
+<section class="panel flush">
+  <div class="panel-head">
+    <div>
+      <h2>Whose bandwidth this project uses</h2>
+      <p class="hint">
+        "Of project" is this person's share of the project. "Of their load" is how much of
+        their own current load this project takes.
+      </p>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Person</th>
+          <th>Tickets</th>
+          <th>Load here</th>
+          <th>Of project</th>
+          <th>Of their load</th>
+          <th>Overall utilisation</th>
+          <th>Stuck</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for c in project.contributors %}
+        <tr>
+          <td>
+            <span class="who">
+              <span class="avatar band-{{ c.band }}">{{ initials(c.display_name) }}</span>
+              <span class="n">{{ c.display_name }}</span>
+            </span>
+          </td>
+          <td class="num">{{ c.ticket_count }}</td>
+          <td class="num">{{ '%.1f'|format(c.load) }}</td>
+          <td>
+            <span class="load-cell">
+              <span class="v">{{ c.share_of_project }}%</span>
+              <span class="bar"><i style="width: {{ [c.share_of_project, 100] | min }}%; background: {{ project_color(project.project_key) }}"></i></span>
+            </span>
+          </td>
+          <td>
+            <span class="load-cell band-{{ c.band }}">
+              <span class="v">{{ c.share_of_person }}%</span>
+              <span class="bar"><i style="width: {{ [c.share_of_person, 100] | min }}%"></i></span>
+            </span>
+          </td>
+          <td><span class="pill {{ c.band }}">{{ '%.0f'|format(c.bandwidth_pct) }}%</span></td>
+          <td class="num">{{ c.stuck_count or '—' }}</td>
+          <td style="text-align:right">
+            {% if can('capacity') %}
+            <a class="btn ghost small" href="{{ base }}/dashboard/person/{{ c.account_id }}">Details</a>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" class="empty">Nobody is carrying counted work on this project.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="grid-2 even">
+  <div class="panel">
+    <div class="panel-head">
+      <div>
+        <h2>Work type mix</h2>
+        <p class="hint">What kind of work this project is made of, by load.</p>
+      </div>
+    </div>
+    <div class="split-bar">
+      {% for row in project.work_type_mix %}
+      <span style="width: {{ row.share }}%; background: {{ work_type_color(row.key) }}"
+            title="{{ row.label }} — {{ row.count }} tickets, {{ row.share }}%"></span>
+      {% endfor %}
+    </div>
+    <div class="legend">
+      {% for row in project.work_type_mix %}
+      <a class="legend-row" href="{{ base }}/dashboard/tickets?project={{ project.project_key }}&work_type={{ row.key }}">
+        <span class="swatch" style="background: {{ work_type_color(row.key) }}"></span>
+        <span class="name">{{ row.label }}</span>
+        <span class="n">{{ row.count }}</span>
+        <span class="pc">{{ row.share }}%</span>
+      </a>
+      {% else %}
+      <p class="empty">No counted tickets.</p>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <h2>Counted tickets</h2>
+      <a class="btn ghost small" href="{{ base }}/dashboard/tickets?project={{ project.project_key }}">All tickets</a>
+    </div>
+    <div class="mini-list">
+      {% for t in tickets[:10] %}
+      <div class="mini-item">
+        <div style="min-width:0">
+          <div class="t"><code>{{ t.issue_key }}</code> {{ t.summary or '—' }}</div>
+          <div class="s">
+            <span class="tag-dot"><i style="background: {{ work_type_color(t.work_type) }}"></i>{{ t.work_type_label }}</span>
+            · {{ t.assignee_name or 'Unassigned' }} · {{ '%.2f'|format(t.weight_detail.weight) }} pts
+          </div>
+        </div>
+        <span class="when">{{ relative_time(t.updated_at) }}</span>
+      </div>
+      {% else %}
+      <p class="empty">No counted open tickets.</p>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+{% endblock %}
